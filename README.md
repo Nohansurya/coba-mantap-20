@@ -1,1 +1,203 @@
+# 🚗 Panduan Tugas Besar: Sistem Manajemen Rental Aset & Kendaraan
+**Mata Kuliah:** Pemrograman Internet (26STIE05X020)  
+**Program Studi:** Sarjana Teknologi Informasi, Fakultas Teknik, Universitas Udayana  
+**Semester / Bobot:** Ganjil / 3 SKS  
+**Fase Kickoff:** Minggu ke-7 (Pertemuan 7)  
+
+---
+
+## 📌 1. Deskripsi Umum Proyek
+
+Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar industri dengan arsitektur terpisah (*Decoupled Architecture*). Mahasiswa diminta membangun **Sistem Manajemen Rental Aset / Kendaraan** yang mengimplementasikan konsep transaksi komersial modern:
+1. **Arsitektur Transaksi Master-Detail (Multi-Item Cart):** Pelanggan dapat menyewa lebih dari satu unit kendaraan/aset sekaligus dalam satu kali proses checkout (1 invoice induk dengan rincian unit yang fleksibel).
+2. **Validasi Anti-Overlapping per Unit:** Pencegahan bentrok jadwal pemakaian armada secara dinamis di level database.
+3. **Pengembalian Parsial (*Partial Return*) & Denda:** Armada yang disewa dapat dikembalikan secara bertahap dengan kalkulasi denda keterlambatan dan catatan kondisi fisik per unit.
+4. **Decoupled Architecture:** Frontend berbasis **React (Vite + Tailwind CSS)** dan Backend berbasis **Laravel REST API (Sanctum Authentication)**.
+
+---
+
+## 👥 2. Ketentuan Kelompok & Manajemen Repositori
+
+1. **Komposisi Kelompok:**
+   * Setiap kelompok beranggotakan **maksimal 3 orang mahasiswa**.
+   * Kelompok menunjuk **1 orang sebagai Project Lead (Ketua Kelompok)**.
+2. **Kebijakan Repositori Monorepo:**
+   * **Dosen pengampu membuatkan 1 repositori GitHub resmi** untuk setiap kelompok.
+   * Dosen bertindak sebagai pemilik (*Owner*) repositori dan mengundang (*invite*) seluruh anggota kelompok sebagai kolaborator (*Collaborator*).
+   * **Audit Komit Individu:** Setiap anggota wajib berkontribusi aktif melalui komit dan *Pull Request* (PR) mandiri sesuai pembagian tugas.
+3. **Struktur Folder Monorepo:**
+   ```text
+   📁 rental-kelompok-xx/
+   ├── 📁 backend/          # Aplikasi Laravel REST API (Port 8000)
+   ├── 📁 frontend/         # Aplikasi React SPA + Vite (Port 5173)
+   ├── 📁 docs/             # Diagram ERD, Skema Database, & Postman Collection
+   └── 📄 README.md         # Dokumentasi instalasi, env, dan instruksi lokal
+   ```
+
+---
+
+## 🛠️ 3. Pembagian Peran Tim (3 Mahasiswa)
+
+| Peran | Tanggung Jawab Utama | Deliverables |
+| :--- | :--- | :--- |
+| **Anggota 1**<br>*(Backend DB & Reviews)* | • Perancangan & pemeliharaan Migrations 9 tabel.<br>• Pembuatan Database Seeders (armada, kategori, ulasan awal).<br>• CRUD Master Data Kategori & Kendaraan.<br>• Modul Ulasan & Rating Bintang (`reviews`). | Migrasi tabel normal, Seeder 15+ armada, API CRUD Armada & Review. |
+| **Anggota 2**<br>*(Backend Logic & Payments)* | • Setup Autentikasi Stateless (Laravel Sanctum).<br>• Endpoint Checkout Keranjang (`POST /api/rentals` via `DB::transaction`).<br>• Looping validasi ketersediaan tanggal (*anti-overlapping*).<br>• Modul Pembayaran DP/Pelunasan, Verifikasi Admin, & Partial Return. | Logic transaksi checkout, verifikasi bukti bayar, & kalkulasi denda. |
+| **Anggota 3**<br>*(Frontend React & Client UX)* | • Setup React + Vite, Tailwind CSS, & React Router.<br>• Sentralisasi Axios API Client & Axios Interceptors.<br>• Katalog Armada responsif, filter kategori, & state Keranjang Belanja (*Cart*).<br>• Form checkout invoice, modal upload bukti transfer, & dashboard admin. | Antarmuka interaktif responsif, datepicker, form validasi, & admin view. |
+
+---
+
+## 🗄️ 4. Spesifikasi Skema Database (9 Tabel Relasional)
+
+```mermaid
+erDiagram
+    users ||--o{ rentals : "melakukan (user_id)"
+    users ||--o{ reviews : "menulis (user_id)"
+    categories ||--o{ vehicles : "mengelompokkan (category_id)"
+    vehicles ||--o{ rental_items : "disewa sebagai (vehicle_id)"
+    vehicles ||--o{ reviews : "diulas di (vehicle_id)"
+    rentals ||--|{ rental_items : "memiliki rincian (rental_id)"
+    rentals ||--o{ payments : "memiliki mutasi (rental_id)"
+    rental_items ||--o{ rental_addons : "dilengkapi (rental_item_id)"
+    rental_items ||--o| returns : "dikembalikan di (rental_item_id)"
+    rental_items ||--o| reviews : "diberi rating di (rental_item_id)"
+```
+
+### Kamus Data & Contoh Data Terhubung:
+
+1. **`users` (Akun & Otoritas):**
+   * Kolom: `id`, `name`, `email`, `password`, `role` (`'admin' | 'customer'`), `phone`, `id_card_number`, `timestamps`.
+   * *Contoh Data:* `id: 2`, `name: "Budi Santoso"`, `email: "budi@gmail.com"`, `role: 'customer'`, `phone: "081234567890"`. *(Admin: id 1)*.
+2. **`categories` (Klasifikasi Kendaraan):**
+   * Kolom: `id`, `name`, `slug`, `description`, `timestamps`.
+   * *Contoh Data:* `id: 1`, `name: "Multi-Purpose Vehicle (MPV)"`, `slug: "mpv-keluarga"`.
+3. **`vehicles` (Master Armada):**
+   * Kolom: `id`, `category_id`, `name`, `license_plate`, `daily_rate`, `status` (`'available' | 'rented' | 'maintenance'`), `image_url`, `timestamps`.
+   * *Contoh Data:* `id: 10`, `category_id: 1`, `name: "Toyota All New Avanza"`, `license_plate: "DK 1420 AB"`, `daily_rate: 350000.00`, `status: 'available'`.
+4. **`rentals` (Header Invoice Booking):**
+   * Kolom: `id`, `booking_code`, `user_id`, `grand_total`, `status` (`'pending' | 'approved' | 'active' | 'completed' | 'cancelled'`), `notes`, `timestamps`.
+   * *Contoh Data:* `id: 501`, `booking_code: "INV-202610-001"`, `user_id: 2`, `grand_total: 2000000.00`, `status: 'active'`.
+5. **`rental_items` (Detail Baris Unit Sewa):**
+   * Kolom: `id`, `rental_id`, `vehicle_id`, `start_date`, `end_date`, `total_days`, `subtotal`, `status` (`'pending' | 'active' | 'returned'`), `timestamps`.
+   * *Contoh Data:* `id: 101`, `rental_id: 501`, `vehicle_id: 10`, `start_date: "2026-10-05"`, `end_date: "2026-10-08"`, `total_days: 3`, `subtotal: 1500000.00`, `status: 'returned'`. *(Item kedua: id 102, Motor Vario, subtotal 500k)*.
+6. **`rental_addons` (Layanan Tambahan per Unit):**
+   * Kolom: `id`, `rental_item_id`, `addon_name`, `price`, `timestamps`.
+   * *Contoh Data:* `id: 1`, `rental_item_id: 101`, `addon_name: "Jasa Driver Profesional"`, `price: 450000.00` *(3 hari x 150k)*.
+7. **`payments` (Mutasi Finansial):**
+   * Kolom: `id`, `rental_id`, `payment_type` (`'dp' | 'settlement' | 'fine'`), `payment_method` (`'transfer' | 'qris' | 'cash'`), `amount`, `payment_proof`, `status` (`'pending' | 'verified' | 'rejected'`), `verified_by`, `timestamps`.
+   * *Contoh Data:* `id: 901`, `rental_id: 501`, `payment_type: 'dp'`, `amount: 600000.00` *(DP 30%)*, `status: 'verified'`, `verified_by: 1`.
+8. **`returns` (Pencatatan Pengembalian Fisik & Denda):**
+   * Kolom: `id`, `rental_item_id`, `return_date`, `late_days`, `fine_amount`, `damage_notes`, `timestamps`.
+   * *Contoh Data:* `id: 701`, `rental_item_id: 101`, `return_date: "2026-10-09"`, `late_days: 1`, `fine_amount: 350000.00`, `damage_notes: "BBM full, lecet minor bumper kiri"`.
+9. **`reviews` (Ulasan & Rating per Unit):**
+   * Kolom: `id`, `rental_item_id`, `user_id`, `vehicle_id`, `rating` (1–5), `comment`, `timestamps`.
+   * *Contoh Data:* `id: 1`, `rental_item_id: 101`, `user_id: 2`, `vehicle_id: 10`, `rating: 5`, `comment: "Mobil bersih, AC dingin, driver sangat ramah!"`.
+
+---
+
+## 🔄 5. Alur Lifecycle & Logika Bisnis Kritis
+
+### A. Siklus Transaksi Master-Detail & Partial Return
+```mermaid
+stateDiagram-v2
+    [*] --> Pending : Customer Checkout Keranjang (Invoice & Items terbentuk)
+    Pending --> Approved : Admin Verifikasi Bukti Pembayaran DP
+    Approved --> Active : Serah Terima Unit Kendaraan ke Pelanggan
+    Active --> Active : Unit A Dikembalikan Duluan (Item A: returned, Mobil A: available)
+    Active --> Completed : Seluruh Unit Telah Dikembalikan (Item B: returned)
+    Completed --> [*]
+```
+
+### B. Validasi Ketersediaan (Anti-Overlapping)
+Backend Laravel **wajib** melakukan validasi tumpang-tindih tanggal pada setiap unit kendaraan yang dipesan di dalam array keranjang sewa:
+```php
+foreach ($request->items as $item) {
+    $bentrok = RentalItem::where('vehicle_id', $item['vehicle_id'])
+        ->whereNotIn('status', ['cancelled', 'returned'])
+        ->where(function ($q) use ($item) {
+            $q->whereBetween('start_date', [$item['start_date'], $item['end_date']])
+              ->orWhereBetween('end_date', [$item['start_date'], $item['end_date']]);
+        })->exists();
+
+    if ($bentrok) {
+        return response()->json([
+            'message' => "Kendaraan #{$item['vehicle_id']} tidak tersedia pada rentang tanggal tersebut!"
+        ], 422);
+    }
+}
+```
+
+---
+
+## 🌐 6. Matriks Kontrak REST API
+
+### Modul Publik & Pelanggan (*Customer*)
+| Method | Endpoint | Keterangan & Akses |
+| :--- | :--- | :--- |
+| `POST` | `/api/register` | Registrasi pelanggan baru (Publik) |
+| `POST` | `/api/login` | Login & penerbitan Bearer Token Sanctum (Publik) |
+| `GET` | `/api/me` | Mengambil data akun user login (Auth: Sanctum) |
+| `POST` | `/api/logout` | Revoke token aktif pengguna (Auth: Sanctum) |
+| `GET` | `/api/categories` | Mengambil daftar kategori kendaraan (Publik) |
+| `GET` | `/api/vehicles` | Katalog armada publik (filter kategori, rating, & search) |
+| `GET` | `/api/vehicles/{id}` | Detail armada dan ulasan bintang (Publik) |
+| `GET` | `/api/vehicles/{id}/booked-dates` | Rentang tanggal unit terbooking untuk kalender/datepicker |
+| `POST` | `/api/rentals` | **Checkout Keranjang:** Buat invoice `rentals` & baris `rental_items` (Auth) |
+| `GET` | `/api/rentals` | Daftar riwayat transaksi sewa milik pelanggan login |
+| `GET` | `/api/rentals/{id}` | Detail invoice sewa, status unit, & log pembayaran |
+| `PUT` | `/api/rentals/{id}/cancel` | Batalkan sewa jika status masih `pending` |
+| `POST` | `/api/payments` | Submit bukti transfer DP atau pelunasan sewa |
+| `POST` | `/api/reviews` | Kirim rating 1–5 & testimoni per `rental_item_id` |
+
+### Modul Pengelola (*Admin*)
+| Method | Endpoint | Keterangan & Akses |
+| :--- | :--- | :--- |
+| `POST` | `/api/admin/vehicles` | Tambah unit armada baru beserta berkas foto |
+| `PUT` | `/api/admin/vehicles/{id}` | Ubah tarif harian, info, atau status (*maintenance*) |
+| `DELETE` | `/api/admin/vehicles/{id}` | Hapus unit armada (soft delete) |
+| `GET` | `/api/admin/payments` | Daftar antrean bukti pembayaran yang butuh verifikasi |
+| `PUT` | `/api/admin/payments/{id}/verify` | Verifikasi DP/Pelunasan $\rightarrow$ status invoice berubah |
+| `PUT` | `/api/admin/payments/{id}/reject` | Tolak bukti pembayaran disertai alasan |
+| `PUT` | `/api/admin/rentals/{id}/handover` | Serah terima armada $\rightarrow$ status transaksi menjadi `active` |
+| `POST` | `/api/admin/returns` | **Partial Return:** Catat unit kembali, denda telat/rusak, unit `available` |
+| `GET` | `/api/admin/returns` | Laporan rekapan pengembalian & denda fisik |
+
+---
+
+## 📅 7. Roadmap Pengerjaan Proyek
+
+| Fase Waktu | Target Capaian (Deliverables) | Output Verifikasi |
+| :--- | :--- | :--- |
+| **Minggu 7 (Kickoff)** | **Kickoff Proyek:** Pembentukan kelompok (maks 3 orang), kumpul akun GitHub (dosen buat repo monorepo), perancangan ERD 9 tabel master-detail, migrasi DB, seeder, & Auth Sanctum. | Daftar akun GitHub & draf ERD 9 tabel diserahkan ke dosen; Repositori aktif & API Auth/Master Data diuji di Postman. |
+| **Minggu 8 – 9** | Penyelesaian API Checkout Keranjang (`DB::transaction` & validasi anti-overlap), API Payments, serta Setup Awal Frontend React (Katalog Tailwind & Client Routing). | Endpoint cart checkout & auth terintegrasi; mockup katalog armada aktif di React. |
+| **Minggu 10 – 11** | Pembangunan Frontend React: Manajemen State Keranjang Sewa (*Cart*), pemilihan rentang tanggal & add-on per unit, form checkout invoice, & upload bukti DP. | Alur checkout multi-item dari React berhasil tersimpan ke database Laravel. |
+| **Minggu 12 – 14** | Integrasi alur verifikasi pembayaran admin, checklist serah terima & *partial return* armada per unit, kalkulasi denda telat/lecet, serta fitur ulasan bintang (*reviews*). | Alur bisnis rental Master-Detail berjalan 100% *end-to-end* tanpa bug. |
+| **Minggu 15 – 16** | Final Testing, pembersihan bug, dokumentasi API, deployment online (opsional nilai bonus), & **Demo Presentasi Final di Kelas**. | Live Demo produk sistem rental di hadapan dosen & Laporan Final PDF. |
+
+---
+
+## ⚖️ 8. Rubrik Penilaian Proyek
+
+| Komponen Penilaian | Bobot | Kriteria Evaluasi Utama |
+| :--- | :---: | :--- |
+| **1. Database & Eloquent** | **25%** | Skema normal 9 tabel berelasi (Master-Detail rentals & items, addons, payments, returns, reviews), migration rapi, seeders realistis. |
+| **2. Backend API & Logic** | **25%** | Validasi anti-overlap per unit di array cart, DB transaction checkout, FormRequest 422, Sanctum Auth, role access. |
+| **3. Frontend React & UX** | **25%** | State keranjang belanja (cart state), Tailwind responsif, rating bintang, partial return checklist di admin. |
+| **4. Kompleksitas Bisnis** | **15%** | Multi-item booking 1 invoice, partial return lifecycle, kalkulasi denda telat/rusak, ulasan per unit armada. |
+| **5. Kolaborasi Git & Docs** | **10%** | Keaktifan commit 3 anggota di repo resmi dosen, kejelasan README, dan dokumentasi API. |
+
+### ⭐ Poin Bonus Tambahan (Nilai Plus):
+* **Live Deployment:** Aplikasi terpasang online (misal: Frontend di Vercel/Netlify, Backend & Database di Cloud/VPS).
+* **Ekspor Invoice PDF:** Tombol cetak nota/invoice sewa multi-item ke format PDF.
+* **Notifikasi Email:** Pengiriman notifikasi persetujuan sewa ke email penyewa via Laravel Queue.
+
+---
+
+## 📋 9. Action Items Minggu 7 (Hari Ini di Kelas)
+
+1. **Bentuk Kelompok:** Duduk bersama anggota tim (maksimal 3 orang).
+2. **Bagi Peran 3 Anggota:** Tentukan peran Backend DB Master Data & Reviews, Backend Logic Cart Checkout & Payments, dan Frontend React Cart & Integration.
+3. **Draf Skema Database (ERD):** Rancang 9 tabel Master-Detail (Users, Categories, Vehicles, Rentals, Rental Items, Rental Addons, Payments, Returns, Reviews) di `dbdiagram.io`.
+4. **Pengumpulan Akun GitHub:** Kumpulkan username GitHub masing-masing anggota ke dosen. Dosen akan membuatkan repositori resmi dan menambahkan anggota sebagai kolaborator.
+5. **Pengumpulan Tugas ke LMS:**
+   > **Pengumpulan tugas hari ini ke LMS, cukup 1 kelompok pengumpulan diwakili oleh ketua kelompok saja.**
 
