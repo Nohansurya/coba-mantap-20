@@ -68,21 +68,28 @@ Adik-adik dapat memilih salah satu dari dua cara berikut untuk menjalankan lingk
    ```bash
    docker compose up -d
    ```
-   > *Catatan:* Saat pertama kali dijalankan, container backend akan mengunduh dependensi Composer dan men-generate Application Key secara otomatis di latar belakang.
 
-4. **Jalankan Migrasi Database:**
-   Tunggu beberapa detik hingga container siap, lalu jalankan migrasi database di container Laravel:
+4. **Pantau Instalasi Dependensi Backend (Pertama Kali Saja):**
+   Saat pertama kali dijalankan, container backend sedang mengunduh dependensi Composer (sekitar 110 packages) di latar belakang. Pantau proses instalasinya dengan:
+   ```bash
+   docker compose logs -f backend
+   ```
+   > Tunggu hingga proses unduhan selesai dan muncul baris teks **`INFO  Server running on [http://0.0.0.0:8000]`**.  
+   > Setelah teks tersebut muncul, tekan **`Ctrl + C`** untuk keluar dari tampilan log.
+
+5. **Jalankan Migrasi Database:**
+   Setelah backend siap, jalankan migrasi dan seeder awal database:
    ```bash
    docker compose exec backend php artisan migrate --seed
    ```
 
-5. **Akses aplikasi melalui browser:**
+6. **Akses aplikasi melalui browser:**
    * **Frontend React (Vite):** [http://localhost:5173](http://localhost:5173)
    * **Backend Laravel REST API:** [http://localhost:8000](http://localhost:8000)
    * **Database MySQL:** `localhost:3306` (`user: prognet_user`, `password: secret`, `db: prognet_db`)
 
-6. **Perintah Praktis Docker Lainnya:**
-   * Melihat log container: `docker compose logs -f`
+7. **Perintah Praktis Docker Lainnya:**
+   * Melihat log semua container: `docker compose logs -f`
    * Menghentikan container: `docker compose down`
    * Menjalankan perintah artisan: `docker compose exec backend php artisan <perintah>`
    * Menginstal package composer baru: `docker compose exec backend composer require <nama/package>`
