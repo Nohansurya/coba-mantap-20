@@ -38,18 +38,18 @@ Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar in
 
 ## 🚀 3. Panduan Instalasi & Menjalankan Aplikasi (Lokal)
 
-Setiap programmer dapat memilih salah satu dari dua cara berikut untuk menjalankan aplikasi di komputer lokal masing-masing:
+Anda dapat memilih salah satu dari dua cara berikut untuk menjalankan lingkungan pengembangan di komputer lokal masing-masing:
 
 ### 🐳 Opsi A: Menggunakan Docker Compose (Sangat Direkomendasikan)
-> **Keuntungan:** Tidak perlu menginstal PHP, Composer, Node.js, atau MySQL di laptop Anda. Semua dependensi dan database sudah terisolasi dan identik antar-anggota tim.
+> **Keuntungan:** Anda tidak perlu menginstal PHP, Composer, Node.js, atau MySQL secara manual di laptop. Seluruh dependensi dan database sudah terisolasi dan seragam bagi seluruh anggota kelompok.
 
-1. **Clone repositori ke laptop Anda:**
+1. **Clone repositori resmi kelompok ke laptop Anda:**
    ```bash
    git clone <URL_REPOSITORI_GITHUB_ANDA>
    cd <NAMA_FOLDER_REPOSITORI>
    ```
 
-2. **Jalankan seluruh container (Database, Backend Laravel, & Frontend React):**
+2. **Jalankan seluruh container (Database MySQL, Backend Laravel, & Frontend React):**
    ```bash
    docker compose up -d
    ```
@@ -59,22 +59,22 @@ Setiap programmer dapat memilih salah satu dari dua cara berikut untuk menjalank
    docker compose exec backend php artisan migrate --seed
    ```
 
-4. **Akses aplikasi di browser:**
+4. **Akses aplikasi melalui browser:**
    * **Frontend React (Vite):** [http://localhost:5173](http://localhost:5173)
    * **Backend Laravel REST API:** [http://localhost:8000](http://localhost:8000)
    * **Database MySQL:** `localhost:3306` (`user: prognet_user`, `password: secret`, `db: prognet_db`)
 
-5. **Perintah Berguna Docker Lainnya:**
-   * Melihat log container aktif: `docker compose logs -f`
+5. **Perintah Praktis Docker Lainnya:**
+   * Melihat log container: `docker compose logs -f`
    * Menghentikan container: `docker compose down`
    * Menjalankan perintah artisan: `docker compose exec backend php artisan <perintah>`
-   * Menginstal composer package: `docker compose exec backend composer require <nama/package>`
-   * Menginstal npm package: `docker compose exec frontend npm install <nama-package>`
+   * Menginstal package composer baru: `docker compose exec backend composer require <nama/package>`
+   * Menginstal package npm baru: `docker compose exec frontend npm install <nama-package>`
 
 ---
 
 ### 💻 Opsi B: Menjalankan Secara Manual (Tanpa Docker)
-Jika Anda memilih menjalankan langsung di OS host:
+Jika Anda memilih menjalankan aplikasi langsung di sistem operasi host:
 
 1. **Setup Backend (Laravel):**
    ```bash
@@ -82,7 +82,7 @@ Jika Anda memilih menjalankan langsung di OS host:
    cp .env.example .env
    composer install
    php artisan key:generate
-   # Buat database sqlite atau sesuaikan DB di file .env
+   # Siapkan database sqlite atau sesuaikan konfigurasi DB di file .env
    touch database/database.sqlite
    php artisan migrate --seed
    php artisan serve # Berjalan di http://localhost:8000
@@ -97,12 +97,12 @@ Jika Anda memilih menjalankan langsung di OS host:
 
 ---
 
-## 🌿 4. Panduan Git Workflow & Standar Pull Request (WAJIB DITAATI)
+## 🌿 4. Panduan Git Workflow & Standar Pull Request Mahasiswa (WAJIB DITAATI)
 
 > [!CAUTION]
-> **ATURAN EMAS KOLABORASI TIM:**
-> **DILARANG KERAS** melakukan `git commit` dan `git push` langsung ke branch `main`!  
-> Semua penambahan fitur, perbaikan bug, atau perubahan kode **WAJIB** dikerjakan di branch terpisah dan digabungkan ke `main` hanya melalui **Pull Request (PR)** di GitHub.
+> **ATURAN EMAS KOLABORASI KELOMPOK:**
+> Mahasiswa **DILARANG KERAS** melakukan `git commit` dan `git push` langsung ke branch `main`!  
+> Semua penambahan fitur, perbaikan bug, atau tugas individu **WAJIB** dikerjakan pada branch terpisah dan digabungkan ke `main` hanya melalui mekanisme **Pull Request (PR)** di GitHub resmi yang telah diawasi dosen.
 
 ```mermaid
 gitGraph
@@ -120,67 +120,67 @@ gitGraph
    merge feat/frontend-cart id: "Merge PR #2"
 ```
 
-### 📋 Alur Langkah Pengerjaan Fitur Baru (Step-by-Step):
+### 📋 Alur Langkah Pengerjaan Tugas & Fitur (Step-by-Step):
 
-#### 1. Pastikan Branch `main` Lokal Selalu Terbaru
-Sebelum mulai membuat fitur baru, selalu update branch `main` di komputer lokal Anda:
+#### 1. Pastikan Branch `main` Lokal Anda Selalu Terkini
+Sebelum mulai mengerjakan fitur/tugas Anda, selalu sinkronkan branch `main` di komputer lokal:
 ```bash
 git checkout main
 git pull origin main
 ```
 
-#### 2. Buat Branch Baru untuk Fitur/Tugas Anda
-Beri nama branch yang deskriptif sesuai tugas:
+#### 2. Buat Branch Baru Sesuai Pembagian Peran Anda
+Beri nama branch yang deskriptif dan mencerminkan tugas yang Anda kerjakan:
 * Format: `feat/<nama-fitur>` atau `fix/<nama-perbaikan>`
 ```bash
-# Contoh untuk Anggota 1:
+# Contoh untuk Mahasiswa Anggota 1:
 git checkout -b feat/master-armada-migration
 
-# Contoh untuk Anggota 2:
+# Contoh untuk Mahasiswa Anggota 2:
 git checkout -b feat/api-checkout-rental
 
-# Contoh untuk Anggota 3:
+# Contoh untuk Mahasiswa Anggota 3:
 git checkout -b feat/katalog-react-tailwind
 ```
 
-#### 3. Koding & Simpan Perubahan di Lokal
-* Koding fitur Anda di folder `backend/` atau `frontend/`. Perubahan akan langsung terasa secara *real-time* baik di mode Docker maupun lokal.
-* Lakukan commit secara berkala dengan pesan komit yang jelas:
+#### 3. Kerjakan Kode & Lakukan Commit Mandiri
+* Kerjakan kode Anda di folder `backend/` atau `frontend/` sesuai peran.
+* Lakukan commit mandiri secara berkala dengan pesan komit yang profesional dan jelas (ini akan menjadi rekam jejak penilaian individu):
 ```bash
 git add .
 git commit -m "feat: implementasi endpoint CRUD kendaraan dan seeder armada"
 ```
 
-#### 4. Push Branch ke GitHub
-Kirim branch fitur Anda ke repositori GitHub:
+#### 4. Push Branch ke GitHub Resmi Kelompok
+Kirim branch pekerjaan Anda ke repositori GitHub:
 ```bash
 git push -u origin <nama-branch-anda>
 ```
 
-#### 5. Buat Pull Request (PR) di GitHub
-1. Buka repositori kelompok di GitHub.
-2. Akan muncul tombol kuning bertuliskan **"Compare & pull request"** untuk branch yang baru saja Anda push. Klik tombol tersebut.
-3. Pastikan *base repository / base branch* mengarah ke **`base: main`** $\leftarrow$ **`compare: <nama-branch-anda>`**.
-4. Isi judul dan deskripsi PR yang menjelaskan apa saja perubahan yang dibuat.
+#### 5. Buka Pull Request (PR) di GitHub
+1. Buka repositori kelompok Anda di GitHub.
+2. Klik tombol **"Compare & pull request"** untuk branch yang baru saja Anda push.
+3. Pastikan target branch mengarah ke **`base: main`** $\leftarrow$ **`compare: <nama-branch-anda>`**.
+4. Berikan judul yang jelas serta deskripsi ringkas mengenai apa yang Anda selesaikan.
 5. Klik **Create pull request**.
 
-#### 6. Menunggu Pemeriksaan Otomatis (CI Runner)
-* Setiap PR yang dibuat akan otomatis memicu **GitHub Actions Runner**.
-* Runner akan menguji apakah kode Laravel (`php artisan test`) dan React (`npm run build`) tidak mengalami error atau konflik.
-* Tunggu hingga indikator berubah menjadi **🟢 All checks have passed**.
+#### 6. Verifikasi Otomatis oleh CI Runner
+* Setiap PR yang dibuat akan otomatis diuji oleh **GitHub Actions Runner**.
+* Runner akan memvalidasi unit test backend Laravel (`php artisan test`) dan proses build frontend React (`npm run build`).
+* Pastikan seluruh pemeriksaan berstatus hijau (**🟢 All checks have passed**).
 
-#### 7. Review & Merge Pull Request
-* Anggota tim lain (atau Project Lead) memeriksa perubahan kode (*code review*).
-* Jika sudah lolos review dan status CI hijau, klik tombol **"Merge pull request"** $\rightarrow$ **"Confirm merge"**.
-* Fitur Anda sekarang telah resmi tergabung ke branch `main`.
+#### 7. Peer Review & Penggabungan Kode (Merge PR)
+* Rekan sekelompok atau Project Lead meninjau perubahan kode (*peer code review*).
+* Setelah disetujui dan status CI hijau, klik tombol **"Merge pull request"** $\rightarrow$ **"Confirm merge"**.
+* Kode hasil pengerjaan Anda resmi menyatu ke branch utama (`main`).
 
-#### 8. Update Lokal Setelah PR Di-merge
-Setelah fitur berhasil di-merge di GitHub, kembali ke branch `main` di lokal Anda dan ambil pembaruan:
+#### 8. Sinkronisasi Ulang di Komputer Lokal
+Setelah PR berhasil di-merge, seluruh anggota kelompok harus kembali ke branch `main` di komputer lokal dan menarik perubahan terbaru:
 ```bash
 git checkout main
 git pull origin main
 ```
-*(Opsional: Anda dapat menghapus branch fitur lokal yang sudah selesai dengan `git branch -d <nama-branch-anda>`)*.
+*(Branch lokal yang telah selesai dapat dibersihkan menggunakan perintah `git branch -d <nama-branch-anda>`)*.
 
 ---
 
