@@ -68,14 +68,11 @@ Adik-adik dapat memilih salah satu dari dua cara berikut untuk menjalankan lingk
    ```bash
    docker compose up -d
    ```
+   > *Catatan:* Saat pertama kali dijalankan, container backend akan mengunduh dependensi Composer dan men-generate Application Key secara otomatis di latar belakang.
 
-4. **Generate Application Key & Jalankan Migrasi Database:**
-   Eksekusi perintah berikut di dalam container Laravel:
+4. **Jalankan Migrasi Database:**
+   Tunggu beberapa detik hingga container siap, lalu jalankan migrasi database di container Laravel:
    ```bash
-   # Generate key aplikasi Laravel
-   docker compose exec backend php artisan key:generate
-
-   # Jalankan migrasi dan seeder awal database
    docker compose exec backend php artisan migrate --seed
    ```
 
