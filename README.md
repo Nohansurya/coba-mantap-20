@@ -8,7 +8,7 @@
 
 ## 📌 1. Deskripsi Umum Proyek
 
-Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar industri dengan arsitektur terpisah (*Decoupled Architecture*). Mahasiswa diminta membangun **Sistem Manajemen Rental Aset / Kendaraan** yang mengimplementasikan konsep transaksi komersial modern:
+Tugas Besar kelompok ini dirancang sebagai proyek aplikasi web *full-stack* berstandar industri dengan arsitektur terpisah (*Decoupled Architecture*). Setiap kelompok akan membangun **Sistem Manajemen Rental Aset / Kendaraan** yang mengimplementasikan konsep transaksi komersial modern:
 1. **Arsitektur Transaksi Master-Detail (Multi-Item Cart):** Pelanggan dapat menyewa lebih dari satu unit kendaraan/aset sekaligus dalam satu kali proses checkout (1 invoice induk dengan rincian unit yang fleksibel).
 2. **Validasi Anti-Overlapping per Unit:** Pencegahan bentrok jadwal pemakaian armada secara dinamis di level database.
 3. **Pengembalian Parsial (*Partial Return*) & Denda:** Armada yang disewa dapat dikembalikan secara bertahap dengan kalkulasi denda keterlambatan dan catatan kondisi fisik per unit.
@@ -22,8 +22,8 @@ Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar in
    * Setiap kelompok beranggotakan **maksimal 3 orang mahasiswa**.
    * Kelompok menunjuk **1 orang sebagai Project Lead (Ketua Kelompok)**.
 2. **Kebijakan Repositori Monorepo:**
-   * **Dosen pengampu membuatkan 1 repositori GitHub resmi** untuk setiap kelompok.
-   * Dosen bertindak sebagai pemilik (*Owner*) repositori dan mengundang (*invite*) seluruh anggota kelompok sebagai kolaborator (*Collaborator*).
+   * **Saya buatkan 1 repositori GitHub resmi** untuk setiap kelompok.
+   * Saya bertindak sebagai pemilik (*Owner*) repositori dan mengundang (*invite*) seluruh anggota kelompok sebagai kolaborator (*Collaborator*).
    * **Audit Komit Individu:** Setiap anggota wajib berkontribusi aktif melalui komit dan *Pull Request* (PR) mandiri sesuai pembagian tugas.
 3. **Struktur Folder Monorepo:**
    ```text
@@ -38,10 +38,10 @@ Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar in
 
 ## 🚀 3. Panduan Instalasi & Menjalankan Aplikasi (Lokal)
 
-Anda dapat memilih salah satu dari dua cara berikut untuk menjalankan lingkungan pengembangan di komputer lokal masing-masing:
+Adik-adik dapat memilih salah satu dari dua cara berikut untuk menjalankan lingkungan pengembangan di komputer lokal masing-masing:
 
 ### 🐳 Opsi A: Menggunakan Docker Compose (Sangat Direkomendasikan)
-> **Keuntungan:** Anda tidak perlu menginstal PHP, Composer, Node.js, atau MySQL secara manual di laptop. Seluruh dependensi dan database sudah terisolasi dan seragam bagi seluruh anggota kelompok.
+> **Keuntungan:** Adik-adik tidak perlu menginstal PHP, Composer, Node.js, atau MySQL secara manual di laptop. Seluruh dependensi dan database sudah terisolasi dan seragam bagi seluruh anggota kelompok.
 
 1. **Clone repositori resmi kelompok ke laptop Anda:**
    ```bash
@@ -74,7 +74,7 @@ Anda dapat memilih salah satu dari dua cara berikut untuk menjalankan lingkungan
 ---
 
 ### 💻 Opsi B: Menjalankan Secara Manual (Tanpa Docker)
-Jika Anda memilih menjalankan aplikasi langsung di sistem operasi host:
+Jika adik-adik memilih menjalankan aplikasi langsung di sistem operasi host:
 
 1. **Setup Backend (Laravel):**
    ```bash
@@ -101,8 +101,8 @@ Jika Anda memilih menjalankan aplikasi langsung di sistem operasi host:
 
 > [!CAUTION]
 > **ATURAN EMAS KOLABORASI KELOMPOK:**
-> Mahasiswa **DILARANG KERAS** melakukan `git commit` dan `git push` langsung ke branch `main`!  
-> Semua penambahan fitur, perbaikan bug, atau tugas individu **WAJIB** dikerjakan pada branch terpisah dan digabungkan ke `main` hanya melalui mekanisme **Pull Request (PR)** di GitHub resmi yang telah diawasi dosen.
+> Adik-adik mahasiswa **DILARANG KERAS** melakukan `git commit` dan `git push` langsung ke branch `main`!  
+> Semua penambahan fitur, perbaikan bug, atau tugas individu **WAJIB** dikerjakan pada branch terpisah dan digabungkan ke `main` hanya melalui mekanisme **Pull Request (PR)** di GitHub resmi.
 
 ```mermaid
 gitGraph
@@ -122,15 +122,15 @@ gitGraph
 
 ### 📋 Alur Langkah Pengerjaan Tugas & Fitur (Step-by-Step):
 
-#### 1. Pastikan Branch `main` Lokal Anda Selalu Terkini
-Sebelum mulai mengerjakan fitur/tugas Anda, selalu sinkronkan branch `main` di komputer lokal:
+#### 1. Pastikan Branch `main` Lokal Selalu Terkini
+Sebelum mulai mengerjakan fitur/tugas, selalu sinkronkan branch `main` di komputer lokal:
 ```bash
 git checkout main
 git pull origin main
 ```
 
-#### 2. Buat Branch Baru Sesuai Pembagian Peran Anda
-Beri nama branch yang deskriptif dan mencerminkan tugas yang Anda kerjakan:
+#### 2. Buat Branch Baru Sesuai Pembagian Peran Masing-Masing
+Beri nama branch yang deskriptif dan mencerminkan tugas yang dikerjakan:
 * Format: `feat/<nama-fitur>` atau `fix/<nama-perbaikan>`
 ```bash
 # Contoh untuk Mahasiswa Anggota 1:
@@ -315,11 +315,11 @@ foreach ($request->items as $item) {
 
 | Fase Waktu | Target Capaian (Deliverables) | Output Verifikasi |
 | :--- | :--- | :--- |
-| **Minggu 7 (Kickoff)** | **Kickoff Proyek:** Pembentukan kelompok (maks 3 orang), kumpul akun GitHub (dosen buat repo monorepo), perancangan ERD 9 tabel master-detail, migrasi DB, seeder, & Auth Sanctum. | Daftar akun GitHub & draf ERD 9 tabel diserahkan ke dosen; Repositori aktif & API Auth/Master Data diuji di Postman. |
+| **Minggu 7 (Kickoff)** | **Kickoff Proyek:** Pembentukan kelompok (maks 3 orang), kumpul akun GitHub (masing-masing anggota), perancangan ERD 9 tabel master-detail, migrasi DB, seeder, & Auth Sanctum. | Daftar akun GitHub & draf ERD 9 tabel dikumpulkan; Repositori aktif & API Auth/Master Data diuji di Postman. |
 | **Minggu 8 – 9** | Penyelesaian API Checkout Keranjang (`DB::transaction` & validasi anti-overlap), API Payments, serta Setup Awal Frontend React (Katalog Tailwind & Client Routing). | Endpoint cart checkout & auth terintegrasi; mockup katalog armada aktif di React. |
 | **Minggu 10 – 11** | Pembangunan Frontend React: Manajemen State Keranjang Sewa (*Cart*), pemilihan rentang tanggal & add-on per unit, form checkout invoice, & upload bukti DP. | Alur checkout multi-item dari React berhasil tersimpan ke database Laravel. |
 | **Minggu 12 – 14** | Integrasi alur verifikasi pembayaran admin, checklist serah terima & *partial return* armada per unit, kalkulasi denda telat/lecet, serta fitur ulasan bintang (*reviews*). | Alur bisnis rental Master-Detail berjalan 100% *end-to-end* tanpa bug. |
-| **Minggu 15 – 16** | Final Testing, pembersihan bug, dokumentasi API, deployment online (opsional nilai bonus), & **Demo Presentasi Final di Kelas**. | Live Demo produk sistem rental di hadapan dosen & Laporan Final PDF. |
+| **Minggu 15 – 16** | Final Testing, pembersihan bug, dokumentasi API, deployment online (opsional nilai bonus), & **Demo Presentasi Final di Kelas**. | Live Demo produk sistem rental. |
 
 ---
 
@@ -331,7 +331,7 @@ foreach ($request->items as $item) {
 | **2. Backend API & Logic** | **25%** | Validasi anti-overlap per unit di array cart, DB transaction checkout, FormRequest 422, Sanctum Auth, role access. |
 | **3. Frontend React & UX** | **25%** | State keranjang belanja (cart state), Tailwind responsif, rating bintang, partial return checklist di admin. |
 | **4. Kompleksitas Bisnis** | **15%** | Multi-item booking 1 invoice, partial return lifecycle, kalkulasi denda telat/rusak, ulasan per unit armada. |
-| **5. Kolaborasi Git & Docs** | **10%** | Keaktifan commit 3 anggota di repo resmi dosen, kejelasan README, dan dokumentasi API. |
+| **5. Kolaborasi Git & Docs** | **10%** | Keaktifan commit 3 anggota di repo resmi ini, kejelasan README, dan dokumentasi API. |
 
 ### ⭐ Poin Bonus Tambahan (Nilai Plus):
 * **Live Deployment:** Aplikasi terpasang online (misal: Frontend di Vercel/Netlify, Backend & Database di Cloud/VPS).
@@ -345,7 +345,7 @@ foreach ($request->items as $item) {
 1. **Bentuk Kelompok:** Duduk bersama anggota tim (maksimal 3 orang).
 2. **Bagi Peran 3 Anggota:** Tentukan peran Backend DB Master Data & Reviews, Backend Logic Cart Checkout & Payments, dan Frontend React Cart & Integration.
 3. **Draf Skema Database (ERD):** Rancang 9 tabel Master-Detail (Users, Categories, Vehicles, Rentals, Rental Items, Rental Addons, Payments, Returns, Reviews) di `dbdiagram.io`.
-4. **Pengumpulan Akun GitHub:** Kumpulkan username GitHub masing-masing anggota ke dosen. Dosen akan membuatkan repositori resmi dan menambahkan anggota sebagai kolaborator.
+4. **Pengumpulan Akun GitHub:** Kumpulkan username GitHub masing-masing anggota. Saya akan membuatkan repositori resmi dan menambahkan anggota sebagai kolaborator.
 5. **Pengumpulan Tugas ke LMS:**
    > **Pengumpulan tugas hari ini ke LMS, cukup 1 kelompok pengumpulan diwakili oleh ketua kelompok saja.**
 
