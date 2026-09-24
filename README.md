@@ -36,7 +36,155 @@ Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar in
 
 ---
 
-## 🛠️ 3. Pembagian Peran Tim (3 Mahasiswa)
+## 🚀 3. Panduan Instalasi & Menjalankan Aplikasi (Lokal)
+
+Setiap programmer dapat memilih salah satu dari dua cara berikut untuk menjalankan aplikasi di komputer lokal masing-masing:
+
+### 🐳 Opsi A: Menggunakan Docker Compose (Sangat Direkomendasikan)
+> **Keuntungan:** Tidak perlu menginstal PHP, Composer, Node.js, atau MySQL di laptop Anda. Semua dependensi dan database sudah terisolasi dan identik antar-anggota tim.
+
+1. **Clone repositori ke laptop Anda:**
+   ```bash
+   git clone <URL_REPOSITORI_GITHUB_ANDA>
+   cd <NAMA_FOLDER_REPOSITORI>
+   ```
+
+2. **Jalankan seluruh container (Database, Backend Laravel, & Frontend React):**
+   ```bash
+   docker compose up -d
+   ```
+
+3. **Jalankan migrasi database di container Laravel (Hanya saat pertama kali setup):**
+   ```bash
+   docker compose exec backend php artisan migrate --seed
+   ```
+
+4. **Akses aplikasi di browser:**
+   * **Frontend React (Vite):** [http://localhost:5173](http://localhost:5173)
+   * **Backend Laravel REST API:** [http://localhost:8000](http://localhost:8000)
+   * **Database MySQL:** `localhost:3306` (`user: prognet_user`, `password: secret`, `db: prognet_db`)
+
+5. **Perintah Berguna Docker Lainnya:**
+   * Melihat log container aktif: `docker compose logs -f`
+   * Menghentikan container: `docker compose down`
+   * Menjalankan perintah artisan: `docker compose exec backend php artisan <perintah>`
+   * Menginstal composer package: `docker compose exec backend composer require <nama/package>`
+   * Menginstal npm package: `docker compose exec frontend npm install <nama-package>`
+
+---
+
+### 💻 Opsi B: Menjalankan Secara Manual (Tanpa Docker)
+Jika Anda memilih menjalankan langsung di OS host:
+
+1. **Setup Backend (Laravel):**
+   ```bash
+   cd backend
+   cp .env.example .env
+   composer install
+   php artisan key:generate
+   # Buat database sqlite atau sesuaikan DB di file .env
+   touch database/database.sqlite
+   php artisan migrate --seed
+   php artisan serve # Berjalan di http://localhost:8000
+   ```
+
+2. **Setup Frontend (React Vite):**
+   ```bash
+   cd ../frontend
+   npm install
+   npm run dev # Berjalan di http://localhost:5173
+   ```
+
+---
+
+## 🌿 4. Panduan Git Workflow & Standar Pull Request (WAJIB DITAATI)
+
+> [!CAUTION]
+> **ATURAN EMAS KOLABORASI TIM:**
+> **DILARANG KERAS** melakukan `git commit` dan `git push` langsung ke branch `main`!  
+> Semua penambahan fitur, perbaikan bug, atau perubahan kode **WAJIB** dikerjakan di branch terpisah dan digabungkan ke `main` hanya melalui **Pull Request (PR)** di GitHub.
+
+```mermaid
+gitGraph
+   commit id: "Initial Commit"
+   branch feat/armada-crud
+   checkout feat/armada-crud
+   commit id: "add vehicle migration"
+   commit id: "add vehicle controller"
+   checkout main
+   merge feat/armada-crud id: "Merge PR #1"
+   branch feat/frontend-cart
+   checkout feat/frontend-cart
+   commit id: "setup cart state"
+   checkout main
+   merge feat/frontend-cart id: "Merge PR #2"
+```
+
+### 📋 Alur Langkah Pengerjaan Fitur Baru (Step-by-Step):
+
+#### 1. Pastikan Branch `main` Lokal Selalu Terbaru
+Sebelum mulai membuat fitur baru, selalu update branch `main` di komputer lokal Anda:
+```bash
+git checkout main
+git pull origin main
+```
+
+#### 2. Buat Branch Baru untuk Fitur/Tugas Anda
+Beri nama branch yang deskriptif sesuai tugas:
+* Format: `feat/<nama-fitur>` atau `fix/<nama-perbaikan>`
+```bash
+# Contoh untuk Anggota 1:
+git checkout -b feat/master-armada-migration
+
+# Contoh untuk Anggota 2:
+git checkout -b feat/api-checkout-rental
+
+# Contoh untuk Anggota 3:
+git checkout -b feat/katalog-react-tailwind
+```
+
+#### 3. Koding & Simpan Perubahan di Lokal
+* Koding fitur Anda di folder `backend/` atau `frontend/`. Perubahan akan langsung terasa secara *real-time* baik di mode Docker maupun lokal.
+* Lakukan commit secara berkala dengan pesan komit yang jelas:
+```bash
+git add .
+git commit -m "feat: implementasi endpoint CRUD kendaraan dan seeder armada"
+```
+
+#### 4. Push Branch ke GitHub
+Kirim branch fitur Anda ke repositori GitHub:
+```bash
+git push -u origin <nama-branch-anda>
+```
+
+#### 5. Buat Pull Request (PR) di GitHub
+1. Buka repositori kelompok di GitHub.
+2. Akan muncul tombol kuning bertuliskan **"Compare & pull request"** untuk branch yang baru saja Anda push. Klik tombol tersebut.
+3. Pastikan *base repository / base branch* mengarah ke **`base: main`** $\leftarrow$ **`compare: <nama-branch-anda>`**.
+4. Isi judul dan deskripsi PR yang menjelaskan apa saja perubahan yang dibuat.
+5. Klik **Create pull request**.
+
+#### 6. Menunggu Pemeriksaan Otomatis (CI Runner)
+* Setiap PR yang dibuat akan otomatis memicu **GitHub Actions Runner**.
+* Runner akan menguji apakah kode Laravel (`php artisan test`) dan React (`npm run build`) tidak mengalami error atau konflik.
+* Tunggu hingga indikator berubah menjadi **🟢 All checks have passed**.
+
+#### 7. Review & Merge Pull Request
+* Anggota tim lain (atau Project Lead) memeriksa perubahan kode (*code review*).
+* Jika sudah lolos review dan status CI hijau, klik tombol **"Merge pull request"** $\rightarrow$ **"Confirm merge"**.
+* Fitur Anda sekarang telah resmi tergabung ke branch `main`.
+
+#### 8. Update Lokal Setelah PR Di-merge
+Setelah fitur berhasil di-merge di GitHub, kembali ke branch `main` di lokal Anda dan ambil pembaruan:
+```bash
+git checkout main
+git pull origin main
+```
+*(Opsional: Anda dapat menghapus branch fitur lokal yang sudah selesai dengan `git branch -d <nama-branch-anda>`)*.
+
+---
+
+## 🛠️ 5. Pembagian Peran Tim (3 Mahasiswa)
 
 | Peran | Tanggung Jawab Utama | Deliverables |
 | :--- | :--- | :--- |
@@ -46,7 +194,7 @@ Tugas Besar ini dirancang sebagai proyek aplikasi web *full-stack* berstandar in
 
 ---
 
-## 🗄️ 4. Spesifikasi Skema Database (9 Tabel Relasional)
+## 🗄️ 6. Spesifikasi Skema Database (9 Tabel Relasional)
 
 ```mermaid
 erDiagram
@@ -94,7 +242,7 @@ erDiagram
 
 ---
 
-## 🔄 5. Alur Lifecycle & Logika Bisnis Kritis
+## 🔄 7. Alur Lifecycle & Logika Bisnis Kritis
 
 ### A. Siklus Transaksi Master-Detail & Partial Return
 ```mermaid
@@ -128,7 +276,7 @@ foreach ($request->items as $item) {
 
 ---
 
-## 🌐 6. Matriks Kontrak REST API
+## 🌐 8. Matriks Kontrak REST API
 
 ### Modul Publik & Pelanggan (*Customer*)
 | Method | Endpoint | Keterangan & Akses |
@@ -163,7 +311,7 @@ foreach ($request->items as $item) {
 
 ---
 
-## 📅 7. Roadmap Pengerjaan Proyek
+## 📅 9. Roadmap Pengerjaan Proyek
 
 | Fase Waktu | Target Capaian (Deliverables) | Output Verifikasi |
 | :--- | :--- | :--- |
@@ -175,7 +323,7 @@ foreach ($request->items as $item) {
 
 ---
 
-## ⚖️ 8. Rubrik Penilaian Proyek
+## ⚖️ 10. Rubrik Penilaian Proyek
 
 | Komponen Penilaian | Bobot | Kriteria Evaluasi Utama |
 | :--- | :---: | :--- |
@@ -192,7 +340,7 @@ foreach ($request->items as $item) {
 
 ---
 
-## 📋 9. Action Items Minggu 7 (Hari Ini di Kelas)
+## 📋 11. Action Items Minggu 7 (Hari Ini di Kelas)
 
 1. **Bentuk Kelompok:** Duduk bersama anggota tim (maksimal 3 orang).
 2. **Bagi Peran 3 Anggota:** Tentukan peran Backend DB Master Data & Reviews, Backend Logic Cart Checkout & Payments, dan Frontend React Cart & Integration.
@@ -200,4 +348,5 @@ foreach ($request->items as $item) {
 4. **Pengumpulan Akun GitHub:** Kumpulkan username GitHub masing-masing anggota ke dosen. Dosen akan membuatkan repositori resmi dan menambahkan anggota sebagai kolaborator.
 5. **Pengumpulan Tugas ke LMS:**
    > **Pengumpulan tugas hari ini ke LMS, cukup 1 kelompok pengumpulan diwakili oleh ketua kelompok saja.**
+
 
