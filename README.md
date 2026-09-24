@@ -49,22 +49,42 @@ Adik-adik dapat memilih salah satu dari dua cara berikut untuk menjalankan lingk
    cd <NAMA_FOLDER_REPOSITORI>
    ```
 
-2. **Jalankan seluruh container (Database MySQL, Backend Laravel, & Frontend React):**
+2. **Siapkan berkas Environment (`.env`) Backend:**
+   Salin file `.env.example` menjadi `.env` di folder `backend/`:
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
+   Pastikan konfigurasi database di file `backend/.env` telah disesuaikan dengan service database container:
+   ```env
+   DB_CONNECTION=mysql
+   DB_HOST=database
+   DB_PORT=3306
+   DB_DATABASE=prognet_db
+   DB_USERNAME=prognet_user
+   DB_PASSWORD=secret
+   ```
+
+3. **Jalankan seluruh container (Database MySQL, Backend Laravel, & Frontend React):**
    ```bash
    docker compose up -d
    ```
 
-3. **Jalankan migrasi database di container Laravel (Hanya saat pertama kali setup):**
+4. **Generate Application Key & Jalankan Migrasi Database:**
+   Eksekusi perintah berikut di dalam container Laravel:
    ```bash
+   # Generate key aplikasi Laravel
+   docker compose exec backend php artisan key:generate
+
+   # Jalankan migrasi dan seeder awal database
    docker compose exec backend php artisan migrate --seed
    ```
 
-4. **Akses aplikasi melalui browser:**
+5. **Akses aplikasi melalui browser:**
    * **Frontend React (Vite):** [http://localhost:5173](http://localhost:5173)
    * **Backend Laravel REST API:** [http://localhost:8000](http://localhost:8000)
    * **Database MySQL:** `localhost:3306` (`user: prognet_user`, `password: secret`, `db: prognet_db`)
 
-5. **Perintah Praktis Docker Lainnya:**
+6. **Perintah Praktis Docker Lainnya:**
    * Melihat log container: `docker compose logs -f`
    * Menghentikan container: `docker compose down`
    * Menjalankan perintah artisan: `docker compose exec backend php artisan <perintah>`
@@ -77,16 +97,39 @@ Adik-adik dapat memilih salah satu dari dua cara berikut untuk menjalankan lingk
 Jika adik-adik memilih menjalankan aplikasi langsung di sistem operasi host:
 
 1. **Setup Backend (Laravel):**
-   ```bash
-   cd backend
-   cp .env.example .env
-   composer install
-   php artisan key:generate
-   # Siapkan database sqlite atau sesuaikan konfigurasi DB di file .env
-   touch database/database.sqlite
-   php artisan migrate --seed
-   php artisan serve # Berjalan di http://localhost:8000
-   ```
+   * Masuk ke folder backend dan salin file environment:
+     ```bash
+     cd backend
+     cp .env.example .env
+     ```
+   * Install dependensi composer:
+     ```bash
+     composer install
+     ```
+   * Generate `APP_KEY`:
+     ```bash
+     php artisan key:generate
+     ```
+   * **Konfigurasi Database di `backend/.env`:**
+     * *Jika menggunakan SQLite (Paling Praktis):*
+       ```env
+       DB_CONNECTION=sqlite
+       ```
+       Lalu buat file databasenya: `touch database/database.sqlite`
+     * *Jika menggunakan MySQL Lokal:*
+       ```env
+       DB_CONNECTION=mysql
+       DB_HOST=127.0.0.1
+       DB_PORT=3306
+       DB_DATABASE=prognet_db
+       DB_USERNAME=root
+       DB_PASSWORD=
+       ```
+   * Jalankan migrasi dan server:
+     ```bash
+     php artisan migrate --seed
+     php artisan serve # Berjalan di http://localhost:8000
+     ```
 
 2. **Setup Frontend (React Vite):**
    ```bash
