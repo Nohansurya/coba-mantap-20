@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\RentalController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Route;
 // ===== Publik =====
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::get('/addons', [RentalController::class, 'addons']);
 
 // [Anggota 1] Master data publik: categories, vehicles, booked-dates -> tambahkan di bawah ini
 
@@ -23,7 +25,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
-    // [Anggota 2] Rentals & Payments -> ditambahkan di PR berikutnya
+    // [Anggota 2] Rentals
+    Route::get('/rentals', [RentalController::class, 'index']);
+    Route::post('/rentals', [RentalController::class, 'store']);
+    Route::get('/rentals/{rental}', [RentalController::class, 'show']);
+    Route::put('/rentals/{rental}/cancel', [RentalController::class, 'cancel']);
+
+    // [Anggota 2] Payments -> ditambahkan di PR berikutnya
 });
 
 // ===== Khusus admin =====
