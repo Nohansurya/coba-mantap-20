@@ -17,7 +17,7 @@ class RentalSeeder extends Seeder
         $rentalId1 = DB::table('rentals')->insertGetId([
             'booking_code' => 'INV-202610-001',
             'user_id' => 2,
-            'grand_total' => 1830000, // (300k * 4) + (120k * 4) + 150k = 1200000 + 480000 + 150000 = 1830000
+            'grand_total' => 1410000, // item1 (300k*3 + 150k child seat) + item2 (120k*3) = 1050000 + 360000
             'status' => 'completed',
             'notes' => 'Liburan keluarga',
             'created_at' => $now->copy()->subDays(10),
@@ -29,8 +29,8 @@ class RentalSeeder extends Seeder
             'vehicle_id' => 1, // Avanza
             'start_date' => $now->copy()->subDays(10)->toDateString(),
             'end_date' => $now->copy()->subDays(7)->toDateString(),
-            'total_days' => 4,
-            'subtotal' => 1200000,
+            'total_days' => 3, // end_date - start_date (sesuai README: 5->8 Okt = 3 hari)
+            'subtotal' => 1050000, // 300k * 3 + add-on 150k (subtotal sudah termasuk add-on)
             'status' => 'returned',
             'created_at' => $now->copy()->subDays(10),
             'updated_at' => $now->copy()->subDays(6),
@@ -41,8 +41,8 @@ class RentalSeeder extends Seeder
             'vehicle_id' => 14, // NMAX
             'start_date' => $now->copy()->subDays(10)->toDateString(),
             'end_date' => $now->copy()->subDays(7)->toDateString(),
-            'total_days' => 4,
-            'subtotal' => 480000,
+            'total_days' => 3,
+            'subtotal' => 360000, // 120k * 3
             'status' => 'returned',
             'created_at' => $now->copy()->subDays(10),
             'updated_at' => $now->copy()->subDays(6),
@@ -50,8 +50,8 @@ class RentalSeeder extends Seeder
 
         DB::table('rental_addons')->insert([
             'rental_item_id' => $riId1,
-            'addon_name' => 'Child Seat',
-            'price' => 150000,
+            'addon_name' => 'Car Seat Anak',
+            'price' => 150000, // 50k * 3 hari
             'created_at' => $now->copy()->subDays(10),
             'updated_at' => $now->copy()->subDays(10),
         ]);
@@ -61,7 +61,7 @@ class RentalSeeder extends Seeder
                 'rental_id' => $rentalId1,
                 'payment_type' => 'dp',
                 'payment_method' => 'transfer',
-                'amount' => 1000000,
+                'amount' => 423000, // 30% dari 1.410.000
                 'payment_proof' => 'bukti_dp_1.jpg',
                 'status' => 'verified',
                 'verified_by' => 1,
@@ -73,7 +73,7 @@ class RentalSeeder extends Seeder
                 'rental_id' => $rentalId1,
                 'payment_type' => 'settlement',
                 'payment_method' => 'qris',
-                'amount' => 830000,
+                'amount' => 987000, // sisa: 1.410.000 - DP 423.000
                 'payment_proof' => 'bukti_lunas_1.jpg',
                 'status' => 'verified',
                 'verified_by' => 1,
@@ -123,7 +123,7 @@ class RentalSeeder extends Seeder
         $rentalId2 = DB::table('rentals')->insertGetId([
             'booking_code' => 'INV-202610-002',
             'user_id' => 3,
-            'grand_total' => 3600000, // (300k * 3) + (750k * 3) + 450k = 900000 + 2250000 + 450000 = 3600000
+            'grand_total' => 3600000, // item3 (300k*3 + driver 450k) + item4 (750k*3) = 1350000 + 2250000
             'status' => 'active',
             'notes' => 'Acara kantor',
             'created_at' => $now->copy()->subDays(1),
@@ -134,9 +134,9 @@ class RentalSeeder extends Seeder
             'rental_id' => $rentalId2,
             'vehicle_id' => 2, // Xenia
             'start_date' => $now->copy()->subDays(1)->toDateString(),
-            'end_date' => $now->copy()->addDays(1)->toDateString(),
+            'end_date' => $now->copy()->addDays(2)->toDateString(),
             'total_days' => 3,
-            'subtotal' => 900000,
+            'subtotal' => 1350000, // 300k * 3 + driver 450k
             'status' => 'active',
             'created_at' => $now->copy()->subDays(1),
             'updated_at' => $now->copy()->subDays(1),
@@ -146,7 +146,7 @@ class RentalSeeder extends Seeder
             'rental_id' => $rentalId2,
             'vehicle_id' => 6, // CR-V
             'start_date' => $now->copy()->subDays(1)->toDateString(),
-            'end_date' => $now->copy()->addDays(1)->toDateString(),
+            'end_date' => $now->copy()->addDays(2)->toDateString(),
             'total_days' => 3,
             'subtotal' => 2250000,
             'status' => 'active',
@@ -166,7 +166,7 @@ class RentalSeeder extends Seeder
             'rental_id' => $rentalId2,
             'payment_type' => 'dp',
             'payment_method' => 'transfer',
-            'amount' => 1000000,
+            'amount' => 1080000, // 30% dari 3.600.000
             'payment_proof' => 'bukti_dp_2.jpg',
             'status' => 'verified',
             'verified_by' => 1,
@@ -192,7 +192,7 @@ class RentalSeeder extends Seeder
             'rental_id' => $rentalId3,
             'vehicle_id' => 13, // Vario
             'start_date' => $now->copy()->addDays(2)->toDateString(),
-            'end_date' => $now->copy()->addDays(3)->toDateString(),
+            'end_date' => $now->copy()->addDays(4)->toDateString(),
             'total_days' => 2,
             'subtotal' => 160000,
             'status' => 'pending',
@@ -204,7 +204,7 @@ class RentalSeeder extends Seeder
             'rental_id' => $rentalId3,
             'payment_type' => 'dp',
             'payment_method' => 'transfer',
-            'amount' => 160000,
+            'amount' => 48000, // 30% dari 160.000
             'payment_proof' => 'bukti_dp_3.jpg',
             'status' => 'verified',
             'verified_by' => 1,
@@ -229,7 +229,7 @@ class RentalSeeder extends Seeder
             'rental_id' => $rentalId4,
             'vehicle_id' => 7, // Brio
             'start_date' => $now->copy()->addDays(1)->toDateString(),
-            'end_date' => $now->copy()->addDays(2)->toDateString(),
+            'end_date' => $now->copy()->addDays(3)->toDateString(),
             'total_days' => 2,
             'subtotal' => 500000,
             'status' => 'pending',
