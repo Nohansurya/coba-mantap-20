@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RentalController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,11 +32,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/rentals/{rental}', [RentalController::class, 'show']);
     Route::put('/rentals/{rental}/cancel', [RentalController::class, 'cancel']);
 
-    // [Anggota 2] Payments -> ditambahkan di PR berikutnya
+    // [Anggota 2] Payments
+    Route::post('/payments', [PaymentController::class, 'store']);
 });
 
 // ===== Khusus admin =====
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
     // [Anggota 1] CRUD kendaraan -> tambahkan di bawah ini
-    // [Anggota 2] Verifikasi pembayaran -> ditambahkan di PR berikutnya
+
+
+    // [Anggota 2] Verifikasi pembayaran
+    Route::get('/payments', [PaymentController::class, 'index']);
+    Route::put('/payments/{payment}/verify', [PaymentController::class, 'verify']);
+    Route::put('/payments/{payment}/reject', [PaymentController::class, 'reject']);
 });
