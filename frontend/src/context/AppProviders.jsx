@@ -1,4 +1,6 @@
-// Tempat semua provider global. PR berikutnya menambah AuthProvider dan CartProvider di sini.
+import AuthProvider from "./AuthProvider";
+
+// Tempat semua provider global. PR-3 menambah CartProvider di sini.
 export default function AppProviders({ children }) {
-  return children
+  return <AuthProvider>{children}</AuthProvider>;
 }
