@@ -1,32 +1,23 @@
-import { useState, useEffect } from 'react'
-import './App.css'
+import { Route, Routes } from "react-router-dom";
+import Layout from "./components/Layout";
+import Cart from "./pages/Cart";
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import VehicleDetail from "./pages/VehicleDetail";
+import Vehicles from "./pages/Vehicles";
 
-function App() {
-  const [count, setCount] = useState(0)
-  const [apiStatus, setApiStatus] = useState('Not connected')
-
+export default function App() {
   return (
-    <div className="container">
-      <header className="header">
-        <h1>React + Laravel Monorepo</h1>
-        <p className="subtitle">Frontend React App (Vite) &amp; Backend Laravel REST API</p>
-      </header>
-
-      <main className="main-content">
-        <div className="card">
-          <h2>Frontend Counter</h2>
-          <button className="btn" onClick={() => setCount((c) => c + 1)}>
-            Count is {count}
-          </button>
-        </div>
-
-        <div className="card">
-          <h2>Backend API Status</h2>
-          <p className="status-text">{apiStatus}</p>
-        </div>
-      </main>
-    </div>
-  )
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/vehicles" element={<Vehicles />} />
+        <Route path="/vehicles/:id" element={<VehicleDetail />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/cart" element={<Cart />} />
+      </Route>
+    </Routes>
+  );
 }
-
-export default App
