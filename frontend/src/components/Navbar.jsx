@@ -1,11 +1,13 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { useCart } from "../context/useCart";
 
 const linkClass = ({ isActive }) =>
   `rounded px-2 py-1 ${isActive ? "font-semibold text-teal-800" : "text-stone-600 hover:text-stone-900"}`;
 
 export default function Navbar() {
   const { user, logout } = useAuth();
+  const { items } = useCart();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -23,7 +25,7 @@ export default function Navbar() {
           Armada
         </NavLink>
         <NavLink to="/cart" className={linkClass}>
-          Keranjang
+          Keranjang{items.length > 0 && ` (${items.length})`}
         </NavLink>
         {user ? (
           <>
