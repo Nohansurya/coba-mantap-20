@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RentalController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\VehicleController;
 
 /*
 |--------------------------------------------------------------------------
@@ -19,7 +21,10 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10
 Route::get('/addons', [RentalController::class, 'addons']);
 
 // [Anggota 1] Master data publik: categories, vehicles, booked-dates -> tambahkan di bawah ini
-
+Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/vehicles', [VehicleController::class, 'index']);
+Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show']);
+Route::get('/vehicles/{vehicle}/booked-dates', [VehicleController::class, 'bookedDates']);
 
 // ===== Harus login =====
 Route::middleware('auth:sanctum')->group(function () {
