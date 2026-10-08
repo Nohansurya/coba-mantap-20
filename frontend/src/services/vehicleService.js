@@ -1,27 +1,34 @@
-import { dummyCategories, dummyVehicles } from "../data/dummyVehicles";
 import api from "./api";
 
-// Ubah ke false setelah API kendaraan Anggota 1 ter-merge.
-const USE_DUMMY = true;
+function unwrap(res) {
+  return res.data.data ?? res.data;
+}
 
-// Laravel bisa membalas array langsung atau dibungkus { data: [...] }.
-const unwrap = (res) => res.data.data ?? res.data;
+export async function getVehicles(filters = {}) {
+  const query = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "" && value !== null && value !== undefined) {
+      query.set(key, String(value));
+    }
+  });
 
-export async function getVehicles() {
-  if (USE_DUMMY) return dummyVehicles;
-  return unwrap(await api.get("/vehicles"));
+  const queryString = query.size > 0 ? `?${query.toString()}` : "";
+  const res = await api.get(`/vehicles${queryString}`);
+  return {
+    vehicles: res.data.data,
+    meta: res.data.meta,
+    links: res.data.links,
+  };
 }
 
 export async function getVehicle(id) {
-  if (USE_DUMMY) {
-    const found = dummyVehicles.find((v) => String(v.id) === String(id));
-    if (!found) throw new Error("Kendaraan tidak ditemukan.");
-    return found;
-  }
   return unwrap(await api.get(`/vehicles/${id}`));
 }
 
+export async function getVehicleBookedDates(id) {
+  return unwrap(await api.get(`/vehicles/${id}/booked-dates`));
+}
+
 export async function getCategories() {
-  if (USE_DUMMY) return dummyCategories;
   return unwrap(await api.get("/categories"));
 }
