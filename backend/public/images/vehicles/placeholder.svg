@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="Foto kendaraan belum tersedia">
+  <rect width="640" height="400" fill="#e5e7eb"/>
+  <g fill="#9ca3af">
+    <path d="M150 230l36-72c6-12 18-20 32-20h204c14 0 26 8 32 20l36 72v56c0 8-6 14-14 14h-30c-8 0-14-6-14-14v-10H208v10c0 8-6 14-14 14h-30c-8 0-14-6-14-14v-56zm62-8h216l-24-52H236l-24 52z"/>
+    <circle cx="214" cy="248" r="18"/>
+    <circle cx="426" cy="248" r="18"/>
+  </g>
+  <text x="320" y="352" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" fill="#6b7280">Foto belum tersedia</text>
+</svg>
