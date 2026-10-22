@@ -1,53 +1,274 @@
+import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 
 const linkClass = ({ isActive }) =>
-  `rounded px-2 py-1 ${isActive ? "font-semibold text-teal-800" : "text-stone-600 hover:text-stone-900"}`;
+  `inline-flex items-center text-sm font-medium transition-colors duration-150 ${
+    isActive
+      ? "text-teal-700 font-semibold"
+      : "text-slate-600 hover:text-teal-800"
+  }`;
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { items } = useCart();
   const navigate = useNavigate();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
+    setMobileMenuOpen(false);
     navigate("/");
   };
 
+  const isAdmin = user?.role === "admin";
+
   return (
-    <header className="border-b border-stone-200 bg-white">
-      <nav className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-        <Link to="/" className="mr-auto text-lg font-bold text-teal-800">
-          Rental Bali
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+        {/* Brand Logo */}
+        <Link to="/" className="flex items-center gap-2.5 group">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-800 text-white shadow-md shadow-teal-900/15 transition-transform group-hover:scale-105">
+            <span className="text-xl">🚗</span>
+          </div>
+          <div>
+            <span className="text-xl font-extrabold tracking-tight text-slate-900">
+              Rental<span className="text-teal-700">Bali</span>
+            </span>
+            <span className="hidden text-[10px] uppercase tracking-wider text-slate-400 sm:block -mt-1 font-semibold">
+              Premium Vehicle Rental
+            </span>
+          </div>
         </Link>
-        <NavLink to="/vehicles" className={linkClass}>
-          Armada
-        </NavLink>
-        <NavLink to="/cart" className={linkClass}>
-          Keranjang{items.length > 0 && ` (${items.length})`}
-        </NavLink>
-        {user ? (
-          <>
-            <span className="text-sm text-stone-600">Halo, {user.name}</span>
-            <button
-              onClick={handleLogout}
-              className="rounded px-2 py-1 text-stone-600 hover:text-stone-900"
+
+        {/* Desktop Navigation */}
+        <nav className="hidden md:flex items-center gap-7">
+          <NavLink to="/" className={linkClass}>
+            Beranda
+          </NavLink>
+          <NavLink to="/vehicles" className={linkClass}>
+            Katalog Armada
+          </NavLink>
+
+          {user && (
+            <NavLink to="/rentals" className={linkClass}>
+              Pesanan Saya
+            </NavLink>
+          )}
+
+          {isAdmin && (
+            <NavLink
+              to="/admin/payments"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition ${
+                  isActive
+                    ? "bg-amber-500 text-white shadow-sm"
+                    : "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                }`
+              }
             >
-              Keluar
-            </button>
-          </>
-        ) : (
-          <>
-            <NavLink to="/login" className={linkClass}>
-              Masuk
+              <span>🛡️</span>
+              <span>Verifikasi Pembayaran</span>
             </NavLink>
-            <NavLink to="/register" className={linkClass}>
-              Daftar
+          )}
+
+          <NavLink
+            to="/cart"
+            className={({ isActive }) =>
+              `relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                isActive
+                  ? "bg-teal-50 text-teal-800 ring-1 ring-teal-600/20"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`
+            }
+          >
+            <svg
+              className="w-4 h-4 text-slate-500"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+              />
+            </svg>
+            <span>Keranjang</span>
+            {items.length > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-teal-700 px-1.5 text-xs font-bold text-white shadow-sm">
+                {items.length}
+              </span>
+            )}
+          </NavLink>
+        </nav>
+
+        {/* User Auth Section */}
+        <div className="hidden md:flex items-center gap-3">
+          {user ? (
+            <div className="flex items-center gap-3 border-l border-slate-200 pl-4">
+              <div className="text-right">
+                <p className="text-xs font-bold text-slate-800 leading-tight">
+                  {user.name}
+                </p>
+                <p className="text-[11px] capitalize text-slate-400">
+                  {user.role === "admin" ? "⭐ Administrator" : "Pelanggan"}
+                </p>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-red-700 hover:border-red-200"
+              >
+                Keluar
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <NavLink
+                to="/login"
+                className="rounded-lg px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                Masuk
+              </NavLink>
+              <NavLink
+                to="/register"
+                className="rounded-lg bg-teal-800 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-900"
+              >
+                Daftar
+              </NavLink>
+            </div>
+          )}
+        </div>
+
+        {/* Mobile menu button */}
+        <div className="flex items-center gap-2 md:hidden">
+          <NavLink
+            to="/cart"
+            className="relative p-2 text-slate-600 hover:text-slate-900"
+            aria-label="Keranjang"
+          >
+            <svg
+              className="w-6 h-6"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+              />
+            </svg>
+            {items.length > 0 && (
+              <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-teal-700 text-[10px] font-bold text-white">
+                {items.length}
+              </span>
+            )}
+          </NavLink>
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+            aria-label="Menu"
+          >
+            <svg
+              className="w-6 h-6"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              {mobileMenuOpen ? (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              ) : (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 6h16M4 12h16M4 18h16"
+                />
+              )}
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile dropdown */}
+      {mobileMenuOpen && (
+        <div className="border-b border-slate-200 bg-white px-4 py-4 md:hidden space-y-3">
+          <NavLink
+            to="/"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block text-sm font-medium text-slate-700 hover:text-teal-800"
+          >
+            Beranda
+          </NavLink>
+          <NavLink
+            to="/vehicles"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block text-sm font-medium text-slate-700 hover:text-teal-800"
+          >
+            Katalog Armada
+          </NavLink>
+          {user && (
+            <NavLink
+              to="/rentals"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-sm font-medium text-slate-700 hover:text-teal-800"
+            >
+              Pesanan Saya
             </NavLink>
-          </>
-        )}
-      </nav>
+          )}
+          {isAdmin && (
+            <NavLink
+              to="/admin/payments"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block text-sm font-semibold text-amber-800"
+            >
+              🛡️ Verifikasi Pembayaran (Admin)
+            </NavLink>
+          )}
+
+          <div className="border-t border-slate-200 pt-3">
+            {user ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-600">
+                  Login sebagai: <span className="text-slate-900">{user.name}</span>
+                </p>
+                <button
+                  onClick={handleLogout}
+                  className="w-full rounded-md border border-slate-200 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                >
+                  Keluar
+                </button>
+              </div>
+            ) : (
+              <div className="flex gap-2 pt-1">
+                <NavLink
+                  to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-1/2 text-center rounded-lg border border-slate-300 py-2 text-sm font-medium text-slate-700"
+                >
+                  Masuk
+                </NavLink>
+                <NavLink
+                  to="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-1/2 text-center rounded-lg bg-teal-800 py-2 text-sm font-medium text-white"
+                >
+                  Daftar
+                </NavLink>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }
