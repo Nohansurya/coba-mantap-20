@@ -36,72 +36,113 @@ export default function Register() {
   };
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-sm space-y-4">
-      <h1 className="text-2xl font-bold">Daftar</h1>
-      {error && (
-        <p className="rounded bg-red-50 p-3 text-red-800">{error.message}</p>
-      )}
-      <Field
-        label="Nama lengkap"
-        name="name"
-        value={form.name}
-        onChange={update}
-        error={fieldError("name")}
-        required
-      />
-      <Field
-        label="Email"
-        name="email"
-        type="email"
-        value={form.email}
-        onChange={update}
-        error={fieldError("email")}
-        required
-      />
-      <Field
-        label="Nomor telepon"
-        name="phone"
-        value={form.phone}
-        onChange={update}
-        error={fieldError("phone")}
-        required
-      />
-      <Field
-        label="Nomor KTP (opsional)"
-        name="id_card_number"
-        value={form.id_card_number}
-        onChange={update}
-        error={fieldError("id_card_number")}
-      />
-      <Field
-        label="Password (minimal 8 karakter)"
-        name="password"
-        type="password"
-        value={form.password}
-        onChange={update}
-        error={fieldError("password")}
-        required
-      />
-      <Field
-        label="Ulangi password"
-        name="password_confirmation"
-        type="password"
-        value={form.password_confirmation}
-        onChange={update}
-        required
-      />
-      <button
-        disabled={busy}
-        className="w-full rounded bg-teal-800 py-2 font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
-      >
-        {busy ? "Memproses..." : "Buat akun"}
-      </button>
-      <p className="text-sm text-stone-600">
-        Sudah punya akun?{" "}
-        <Link to="/login" className="text-teal-800 hover:underline">
-          Masuk
-        </Link>
-      </p>
-    </form>
+    <div className="mx-auto max-w-lg py-8">
+      <div className="rounded-3xl border border-slate-200/90 bg-white p-8 shadow-xl space-y-6">
+        <div className="text-center space-y-1">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-2xl">
+            📝
+          </div>
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+            Registrasi Akun Penyewa
+          </h1>
+          <p className="text-xs text-slate-500">
+            Daftar akun untuk kemudahan booking armada dan pencatatan transaksi sewa.
+          </p>
+        </div>
+
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 font-semibold">
+            {error.message}
+          </div>
+        )}
+
+        <form onSubmit={submit} className="space-y-4">
+          <Field
+            label="Nama Lengkap"
+            name="name"
+            placeholder="Contoh: Budi Santoso"
+            value={form.name}
+            onChange={update}
+            error={fieldError("name")}
+            required
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Alamat Email"
+              name="email"
+              type="email"
+              placeholder="budi@gmail.com"
+              value={form.email}
+              onChange={update}
+              error={fieldError("email")}
+              required
+            />
+            <Field
+              label="Nomor WhatsApp / HP"
+              name="phone"
+              placeholder="081234567890"
+              value={form.phone}
+              onChange={update}
+              error={fieldError("phone")}
+              required
+            />
+          </div>
+
+          <Field
+            label="Nomor KTP (Opsional)"
+            name="id_card_number"
+            placeholder="16 digit NIK KTP Anda"
+            value={form.id_card_number}
+            onChange={update}
+            error={fieldError("id_card_number")}
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Kata Sandi (Min. 8 karakter)"
+              name="password"
+              type="password"
+              placeholder="••••••••"
+              value={form.password}
+              onChange={update}
+              error={fieldError("password")}
+              required
+            />
+            <Field
+              label="Ulangi Kata Sandi"
+              name="password_confirmation"
+              type="password"
+              placeholder="••••••••"
+              value={form.password_confirmation}
+              onChange={update}
+              required
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full rounded-xl bg-teal-800 py-3.5 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition disabled:opacity-60 flex items-center justify-center gap-2"
+          >
+            {busy ? (
+              <>
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                <span>Mendaftarkan Akun...</span>
+              </>
+            ) : (
+              <span>Daftar Akun Sekarang →</span>
+            )}
+          </button>
+        </form>
+
+        <div className="border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
+          Sudah memiliki akun?{" "}
+          <Link to="/login" className="font-bold text-teal-800 hover:underline">
+            Masuk ke Akun
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }

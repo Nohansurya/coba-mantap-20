@@ -1,0 +1,49 @@
+import api from './api';
+
+/**
+ * Layanan API untuk Transaksi Sewa & Pembayaran (Customer & Admin)
+ */
+
+// Customer: Ambil daftar invoice sewa milik sendiri
+export async function getRentals(page = 1) {
+  const res = await api.get(`/rentals?page=${page}`);
+  return res.data;
+}
+
+// Customer & Admin: Ambil detail invoice sewa berdasarkan ID
+export async function getRental(id) {
+  const res = await api.get(`/rentals/${id}`);
+  return res.data;
+}
+
+// Customer: Batalkan pesanan sewa (hanya jika masih pending)
+export async function cancelRental(id) {
+  const res = await api.put(`/rentals/${id}/cancel`);
+  return res.data;
+}
+
+// Customer: Kirim pembayaran DP atau Pelunasan (mendukung upload bukti gambar/pdf)
+export async function submitPayment(formData) {
+  const res = await api.post('/payments', formData);
+  return res.data;
+}
+
+// Admin: Ambil daftar antrean pembayaran untuk diverifikasi
+export async function getAdminPayments(status = 'pending', page = 1) {
+  const res = await api.get(`/admin/payments?status=${status}&page=${page}`);
+  return res.data;
+}
+
+// Admin: Verifikasi / setujui pembayaran
+export async function verifyPayment(paymentId) {
+  const res = await api.put(`/admin/payments/${paymentId}/verify`);
+  return res.data;
+}
+
+// Admin: Tolak pembayaran dengan alasan
+export async function rejectPayment(paymentId, reason) {
+  const res = await api.put(`/admin/payments/${paymentId}/reject`, {
+    reject_reason: reason,
+  });
+  return res.data;
+}
