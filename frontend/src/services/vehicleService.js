@@ -11,25 +11,57 @@ export function invalidateCategoriesCache() {
   cachedCategoriesPromise = null;
 }
 
-// -----------------------------------------------------------------------------
-// Public Endpoints
-// -----------------------------------------------------------------------------
+// In-memory cache untuk daftar kendaraan (Client-Side SWR Cache)
+const vehiclesCache = new Map();
+const VEHICLES_CACHE_TTL_MS = 5 * 60 * 1000; // 5 menit
 
-export async function getVehicles(filters = {}) {
+export function getVehicleCacheKey(filters = {}) {
   const query = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== "" && value !== null && value !== undefined) {
       query.set(key, String(value));
     }
   });
+  return query.toString();
+}
 
-  const queryString = query.size > 0 ? `?${query.toString()}` : "";
-  const res = await api.get(`/vehicles${queryString}`);
-  return {
+export function getCachedVehicles(filters = {}) {
+  const key = getVehicleCacheKey(filters);
+  const entry = vehiclesCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > VEHICLES_CACHE_TTL_MS) {
+    vehiclesCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+export function invalidateVehiclesCache() {
+  vehiclesCache.clear();
+}
+
+// -----------------------------------------------------------------------------
+// Public Endpoints
+// -----------------------------------------------------------------------------
+
+export async function getVehicles(filters = {}) {
+  const queryString = getVehicleCacheKey(filters);
+  const url = queryString ? `/vehicles?${queryString}` : "/vehicles";
+
+  const res = await api.get(url);
+  const result = {
     vehicles: res.data.data,
     meta: res.data.meta,
     links: res.data.links,
   };
+
+  // Simpan ke client-side in-memory cache
+  vehiclesCache.set(queryString, {
+    timestamp: Date.now(),
+    data: result,
+  });
+
+  return result;
 }
 
 export async function getVehicle(id) {
@@ -72,15 +104,18 @@ export async function getAdminVehicles(filters = {}) {
 
 export async function createVehicle(data) {
   const res = await api.post("/admin/vehicles", data);
+  invalidateVehiclesCache();
   return res.data;
 }
 
 export async function updateVehicle(id, data) {
   const res = await api.put(`/admin/vehicles/${id}`, data);
+  invalidateVehiclesCache();
   return res.data;
 }
 
 export async function deleteVehicle(id) {
   const res = await api.delete(`/admin/vehicles/${id}`);
+  invalidateVehiclesCache();
   return res.data;
 }

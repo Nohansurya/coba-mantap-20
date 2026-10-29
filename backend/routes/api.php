@@ -67,6 +67,7 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
 
     // Pengembalian armada (Returns) & Perhitungan Denda
     Route::get('/returns', [ReturnController::class, 'index']);
+    Route::get('/returns/stats', [ReturnController::class, 'stats']);
     Route::post('/returns/calculate-fine', [ReturnController::class, 'calculatePreview']);
     Route::post('/returns', [ReturnController::class, 'store']);
 });

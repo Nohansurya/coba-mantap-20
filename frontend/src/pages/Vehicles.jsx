@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import VehicleCard from "../components/VehicleCard";
-import { getCategories, getVehicles } from "../services/vehicleService";
+import {
+  getCachedVehicles,
+  getCategories,
+  getVehicles,
+} from "../services/vehicleService";
 
 export default function Vehicles() {
   const [vehicles, setVehicles] = useState([]);
@@ -47,27 +51,46 @@ export default function Vehicles() {
       });
   };
 
-  // Muat armada kendaraan secara instan pada load pertama & filter
+  // Muat armada kendaraan secara instan pada load pertama & filter (SWR / Client-Side Caching)
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
-
-    getVehicles({
+    const filterParams = {
       category,
       q: debouncedSearch,
       status,
       min_rating: minRating,
       sort,
       page,
-    })
+    };
+
+    // Jika data halaman ini sudah ada di in-memory cache browser, tampilkan INSTAN (0ms) tanpa skeleton
+    const cached = getCachedVehicles(filterParams);
+    if (cached) {
+      setVehicles(cached.vehicles);
+      setMeta(cached.meta);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+
+    getVehicles(filterParams)
       .then(({ vehicles: results, meta: pagination }) => {
         if (!active) return;
         setVehicles(results);
         setMeta(pagination);
+
+        // Prefetch halaman berikutnya secara senyap di background agar navigasi selanjutnya instan
+        if (pagination && pagination.current_page < pagination.last_page) {
+          const nextPage = pagination.current_page + 1;
+          const nextParams = { ...filterParams, page: nextPage };
+          if (!getCachedVehicles(nextParams)) {
+            getVehicles(nextParams).catch(() => {});
+          }
+        }
       })
       .catch(() => {
-        if (active) {
+        if (active && !cached) {
           setError("Gagal memuat daftar armada. Coba muat ulang halaman.");
         }
       })

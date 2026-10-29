@@ -8,6 +8,7 @@ use App\Models\Vehicle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -15,12 +16,10 @@ class VehicleController extends Controller
 {
     /**
      * GET /api/vehicles  (publik, dipaginasi)
-     *
-     * Query string (semua opsional):
-     *   category=<slug>   q=<kata kunci nama>   status=available|rented|maintenance
-     *   min_rating=1..5   sort=price_asc|price_desc|name|rating   per_page=1..50 (default 12)   page=<n>
+     * Menerapkan Server-Side Caching (10 menit) berbasis Cache Versioning Key.
+     * Mengembalikan response terstruktur dengan informasi cache di meta dan header X-Cache.
      */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
             'category' => ['nullable', 'string', 'max:120'],
@@ -31,53 +30,68 @@ class VehicleController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
-        $query = Vehicle::query()
-            ->with('category')
-            ->withAvg('reviews as average_rating', 'rating')
-            ->withCount('reviews');
+        $page = (int) $request->query('page', 1);
+        $version = Cache::get('vehicles_cache_version', 1);
+        $cacheKey = "vehicles:v{$version}:" . md5(json_encode($filters) . "_page_{$page}");
 
-        if (! empty($filters['category'])) {
-            $query->whereHas('category', fn ($q) => $q->where('slug', $filters['category']));
-        }
+        $isCached = Cache::has($cacheKey);
 
-        if (! empty($filters['q'])) {
-            $query->where('name', 'like', '%'.$filters['q'].'%');
-        }
+        $payload = Cache::remember($cacheKey, now()->addMinutes(10), function () use ($filters) {
+            $query = Vehicle::query()
+                ->with('category')
+                ->withAvg('reviews as average_rating', 'rating')
+                ->withCount('reviews');
 
-        if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
-        }
+            if (! empty($filters['category'])) {
+                $query->whereHas('category', fn ($q) => $q->where('slug', $filters['category']));
+            }
 
-        if (! empty($filters['min_rating'])) {
-            // cast(? as decimal): parameter PDO terkirim sebagai teks; tanpa cast, SQLite menganggap
-            // teks selalu lebih besar dari angka sehingga filter tidak pernah cocok.
-            $query->whereRaw(
-                '(select avg(rating) from reviews where reviews.vehicle_id = vehicles.id) >= cast(? as decimal(3,1))',
-                [$filters['min_rating']]
-            );
-        }
+            if (! empty($filters['q'])) {
+                $query->where('name', 'like', '%'.$filters['q'].'%');
+            }
 
-        switch ($filters['sort'] ?? null) {
-            case 'price_asc':
-                $query->orderBy('daily_rate');
-                break;
-            case 'price_desc':
-                $query->orderByDesc('daily_rate');
-                break;
-            case 'name':
-                $query->orderBy('name');
-                break;
-            case 'rating':
-                $query->orderByDesc('average_rating');
-                break;
-        }
+            if (! empty($filters['status'])) {
+                $query->where('status', $filters['status']);
+            }
 
-        // urutan sekunder: hasil paginasi tetap stabil
-        $query->orderBy('id');
+            if (! empty($filters['min_rating'])) {
+                $query->whereRaw(
+                    '(select avg(rating) from reviews where reviews.vehicle_id = vehicles.id) >= cast(? as decimal(3,1))',
+                    [$filters['min_rating']]
+                );
+            }
 
-        return VehicleResource::collection(
-            $query->paginate($filters['per_page'] ?? 12)->withQueryString()
-        );
+            switch ($filters['sort'] ?? null) {
+                case 'price_asc':
+                    $query->orderBy('daily_rate');
+                    break;
+                case 'price_desc':
+                    $query->orderByDesc('daily_rate');
+                    break;
+                case 'name':
+                    $query->orderBy('name');
+                    break;
+                case 'rating':
+                    $query->orderByDesc('average_rating');
+                    break;
+            }
+
+            // urutan sekunder: hasil paginasi tetap stabil
+            $query->orderBy('id');
+
+            $paginated = $query->paginate($filters['per_page'] ?? 12)->withQueryString();
+
+            // Ubah resource collection menjadi pure primitive array untuk aman diserialisasi
+            return VehicleResource::collection($paginated)->response()->getData(true);
+        });
+
+        // Sisipkan bukti status server-side cache ke dalam meta response
+        $payload['meta']['cached'] = $isCached;
+        $payload['meta']['cache_source'] = $isCached ? 'server_cache' : 'database_query';
+        $payload['meta']['ttl'] = '10 minutes';
+
+        return response()->json($payload)
+            ->header('X-Cache', $isCached ? 'HIT' : 'MISS');
     }
 
     /**
@@ -99,16 +113,6 @@ class VehicleController extends Controller
 
     /**
      * GET /api/vehicles/{vehicle}/booked-dates  (publik)
-     *
-     * Rentang tanggal yang TIDAK bisa dipesan lagi. Definisinya sama dengan validasi
-     * anti-overlap di RentalService::hasConflict():
-     *   item belum "returned" DAN invoice-nya bukan "cancelled".
-     * Rentang yang sudah lewat dibuang: checkout mewajibkan start_date >= hari ini,
-     * jadi rentang lampau tidak mungkin bentrok.
-     *
-     * PENTING untuk datepicker: kedua ujung rentang bersifat INKLUSIF
-     * (start_date sampai end_date, termasuk end_date, tidak bisa dipilih lagi).
-     * Respons: { "data": [ {"start_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD"} ] }
      */
     public function bookedDates(Vehicle $vehicle): JsonResponse
     {
@@ -130,65 +134,32 @@ class VehicleController extends Controller
     }
 
     // =========================================================================
-    // CRUD ARMADA (KHUSUS ADMIN)
+    // KHUSUS OPERASIONAL ADMINISTRATOR
     // =========================================================================
 
     /**
-     * GET /api/admin/vehicles  (khusus admin)
-     * Menampilkan semua kendaraan untuk manajemen admin (bisa filter category, status, q, sort)
+     * GET /api/admin/vehicles  (khusus admin, dipaginasi, tanpa filter kompleks)
      */
     public function adminIndex(Request $request): JsonResponse
     {
-        $filters = $request->validate([
-            'category' => ['nullable', 'string', 'max:120'],
-            'q' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(['available', 'rented', 'maintenance'])],
-            'sort' => ['nullable', Rule::in(['price_asc', 'price_desc', 'name', 'rating', 'newest'])],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
-        ]);
+        $search = $request->query('q');
+        $perPage = (int) $request->query('per_page', 10);
 
         $query = Vehicle::query()
             ->with('category')
-            ->withAvg('reviews as average_rating', 'rating')
-            ->withCount('reviews');
+            ->latest('id');
 
-        if (! empty($filters['category'])) {
-            $query->whereHas('category', fn ($q) => $q->where('slug', $filters['category']));
-        }
-
-        if (! empty($filters['q'])) {
-            $query->where(function ($q) use ($filters) {
-                $q->where('name', 'like', '%'.$filters['q'].'%')
-                  ->orWhere('license_plate', 'like', '%'.$filters['q'].'%');
+        if (! empty($search)) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('license_plate', 'like', "%{$search}%")
+                  ->orWhereHas('category', function ($cq) use ($search) {
+                      $cq->where('name', 'like', "%{$search}%");
+                  });
             });
         }
 
-        if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
-        }
-
-        switch ($filters['sort'] ?? 'newest') {
-            case 'price_asc':
-                $query->orderBy('daily_rate');
-                break;
-            case 'price_desc':
-                $query->orderByDesc('daily_rate');
-                break;
-            case 'name':
-                $query->orderBy('name');
-                break;
-            case 'rating':
-                $query->orderByDesc('average_rating');
-                break;
-            case 'newest':
-            default:
-                $query->latest('id');
-                break;
-        }
-
-        $vehicles = $query->paginate($filters['per_page'] ?? 15);
-
-        return response()->json($vehicles);
+        return response()->json($query->paginate($perPage));
     }
 
     /**
@@ -217,6 +188,10 @@ class VehicleController extends Controller
         ]);
 
         $vehicle = Vehicle::create($validated);
+
+        // Invalidate Server Cache Katalog & Kategori
+        Cache::increment('vehicles_cache_version');
+        Cache::forget('categories:all');
 
         return response()->json($vehicle->load('category'), 201);
     }
@@ -248,6 +223,10 @@ class VehicleController extends Controller
 
         $vehicle->update($validated);
 
+        // Invalidate Server Cache Katalog & Kategori
+        Cache::increment('vehicles_cache_version');
+        Cache::forget('categories:all');
+
         return response()->json($vehicle->fresh()->load('category'));
     }
 
@@ -267,6 +246,10 @@ class VehicleController extends Controller
         }
 
         $vehicle->delete();
+
+        // Invalidate Server Cache Katalog & Kategori
+        Cache::increment('vehicles_cache_version');
+        Cache::forget('categories:all');
 
         return response()->json([
             'message' => 'Kendaraan berhasil dihapus.',

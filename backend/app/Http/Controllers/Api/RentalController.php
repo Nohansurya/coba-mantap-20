@@ -9,6 +9,7 @@ use App\Models\Vehicle;
 use App\Services\RentalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,21 +17,36 @@ class RentalController extends Controller
 {
     /**
      * GET /api/addons  (publik) - daftar add-on + persentase DP untuk frontend.
+     * Menerapkan Server-Side Cache (24 jam).
      */
     public function addons(): JsonResponse
     {
-        $addons = collect(config('rental.addons'))
-            ->map(fn (array $addon, string $code) => [
-                'code' => $code,
-                'name' => $addon['name'],
-                'price_per_day' => $addon['price_per_day'],
-            ])
-            ->values();
+        $isCached = Cache::has('rental:addons_and_dp');
+
+        $payload = Cache::remember('rental:addons_and_dp', now()->addHours(24), function () {
+            $addons = collect(config('rental.addons'))
+                ->map(fn (array $addon, string $code) => [
+                    'code' => $code,
+                    'name' => $addon['name'],
+                    'price_per_day' => $addon['price_per_day'],
+                ])
+                ->values()
+                ->all();
+
+            return [
+                'data' => $addons,
+                'dp_percent' => config('rental.dp_percent'),
+            ];
+        });
 
         return response()->json([
-            'data' => $addons,
-            'dp_percent' => config('rental.dp_percent'),
-        ]);
+            'data' => $payload['data'],
+            'dp_percent' => $payload['dp_percent'],
+            'meta' => [
+                'cached' => $isCached,
+                'cache_source' => $isCached ? 'server_cache' : 'config_store',
+            ],
+        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS');
     }
 
     /**
@@ -145,6 +161,9 @@ class RentalController extends Controller
             $vehicleIds = $rental->items->pluck('vehicle_id');
             Vehicle::whereIn('id', $vehicleIds)->update(['status' => 'rented']);
         });
+
+        // Invalidate Server Cache Katalog Kendaraan
+        Cache::increment('vehicles_cache_version');
 
         return response()->json([
             'message' => 'Serah terima armada berhasil. Status pesanan kini aktif.',

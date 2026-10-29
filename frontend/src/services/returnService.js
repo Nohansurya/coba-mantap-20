@@ -11,6 +11,14 @@ export const returnService = {
   },
 
   /**
+   * Mengambil statistik agregat pengembalian & denda (server-side cached).
+   */
+  async getStats() {
+    const response = await api.get('/admin/returns/stats');
+    return response.data;
+  },
+
+  /**
    * Simulasi preview kalkulasi denda keterlambatan & kerusakan.
    * @param {Object} payload - { rental_item_id, return_date, return_time, late_hours, damage_fine }
    */
