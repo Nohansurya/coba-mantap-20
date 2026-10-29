@@ -199,17 +199,17 @@ export default function AdminReturns() {
         <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider block">
-              Formula Denda
+              Total Denda Tercatat
             </span>
-            <span className="text-sm font-black text-indigo-700 mt-1 block">
-              10%/jam (≤6j) &bull; 100%/hari (&gt;6j)
+            <span className="text-2xl font-black text-rose-700 mt-1 block">
+              {rupiah(totalFinesCollected)}
             </span>
             <span className="text-[11px] text-slate-500">
-              Otomatis dibulatkan hari penuh jika &gt; 6 jam
+              Keterlambatan & Ganti Rugi
             </span>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl font-bold">
-            ⏱️
+          <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl font-bold">
+            💰
           </div>
         </div>
       </div>

@@ -129,7 +129,6 @@ export default function RentalDetail() {
   // Verifikasi status Pelunasan
   const settlementPayment = payments.find((p) => p.payment_type === "settlement");
   const isSettlementPending = settlementPayment?.status === "pending";
-  const isSettlementVerified = settlementPayment?.status === "verified";
 
   const totalVerifiedPaid = payments
     .filter((p) => p.status === "verified")
@@ -679,7 +678,7 @@ export default function RentalDetail() {
           isOpen={true}
           onClose={() => setReturnTargetItem(null)}
           rentalItem={returnTargetItem}
-          onSuccess={(res) => {
+          onSuccess={() => {
             fetchRental();
           }}
         />

@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { returnService } from '../services/returnService';
 
 export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) {
-  if (!isOpen || !rentalItem) return null;
-
   const today = new Date().toISOString().split('T')[0];
   const currentTime = new Date().toTimeString().slice(0, 5);
 
@@ -30,6 +28,8 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
 
   // Kalkulasi preview denda setiap input berubah
   useEffect(() => {
+    if (!isOpen || !rentalItem?.id) return;
+
     let isCancelled = false;
 
     const fetchPreview = async () => {
@@ -67,7 +67,9 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
     return () => {
       isCancelled = true;
     };
-  }, [rentalItem.id, returnDate, returnTime, isManualHours, manualHours, damageFine]);
+  }, [isOpen, rentalItem?.id, returnDate, returnTime, isManualHours, manualHours, damageFine]);
+
+  if (!isOpen || !rentalItem) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
