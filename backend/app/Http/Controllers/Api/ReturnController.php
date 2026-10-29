@@ -10,6 +10,7 @@ use App\Models\Vehicle;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -60,8 +61,37 @@ class ReturnController extends Controller
     }
 
     /**
+     * GET /api/admin/returns/stats
+     * Statistik agregat pengembalian & denda dengan Server-Side Caching (10 menit).
+     */
+    public function stats(): JsonResponse
+    {
+        $stats = Cache::remember('returns:stats', now()->addMinutes(10), function () {
+            $totalReturns = RentalReturn::count();
+            $totalFines = (float) RentalReturn::sum('fine_amount');
+            $lateReturns = RentalReturn::where('late_days', '>', 0)->count();
+            $onTimeReturns = RentalReturn::where('late_days', 0)->where('fine_amount', 0)->count();
+
+            return [
+                'total_returns' => $totalReturns,
+                'total_fines' => $totalFines,
+                'late_returns' => $lateReturns,
+                'on_time_returns' => $onTimeReturns,
+                'cached_at' => now()->toIso8601String(),
+            ];
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'cached' => true,
+            'data' => $stats,
+        ]);
+    }
+
+    /**
      * POST /api/admin/returns/calculate-fine
-     * Simulasi kalkulasi denda keterlambatan & kerusakan sebelum konfirmasi pengembalian.
+     * Simulasi kalkulasi denda keterlambatan & kerusakan dengan Server-Side Caching.
+     * Mencegah pemborosan kalkulasi berulang untuk parameter input yang sama.
      */
     public function calculatePreview(Request $request): JsonResponse
     {
@@ -73,11 +103,23 @@ class ReturnController extends Controller
             'damage_fine' => 'nullable|numeric|min:0',
         ]);
 
-        $rentalItem = RentalItem::with('vehicle')->findOrFail($validated['rental_item_id']);
-        $calculation = $this->calculateFines($rentalItem, $validated);
+        $returnTime = ! empty($validated['return_time']) ? $validated['return_time'] : '23:59:59';
+        $lateHours = isset($validated['late_hours']) && is_numeric($validated['late_hours']) ? (string) $validated['late_hours'] : 'auto';
+        $damageFine = isset($validated['damage_fine']) && is_numeric($validated['damage_fine']) ? (string) $validated['damage_fine'] : '0';
+
+        $cacheKey = "fine_calc:item_{$validated['rental_item_id']}:date_{$validated['return_date']}:time_{$returnTime}:late_{$lateHours}:damage_{$damageFine}";
+
+        $isCached = Cache::has($cacheKey);
+
+        $calculation = Cache::remember($cacheKey, now()->addMinutes(15), function () use ($validated) {
+            $rentalItem = RentalItem::with('vehicle')->findOrFail($validated['rental_item_id']);
+            return $this->calculateFines($rentalItem, $validated);
+        });
 
         return response()->json([
             'status' => 'success',
+            'cached' => $isCached,
+            'cache_key' => $cacheKey,
             'data' => $calculation,
         ]);
     }
@@ -163,6 +205,10 @@ class ReturnController extends Controller
                 'is_rental_completed' => $isRentalCompleted,
             ];
         });
+
+        // Invalidate Server-Side Caches
+        Cache::forget('returns:stats');
+        Cache::forget("vehicle:detail:{$rentalItem->vehicle_id}");
 
         return response()->json([
             'message' => 'Pengembalian unit kendaraan berhasil diproses' . ($result['is_rental_completed'] ? ' dan seluruh pesanan sewa telah selesai (completed).' : '. Masih terdapat sisa unit yang aktif.'),

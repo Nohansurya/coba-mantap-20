@@ -8,6 +8,7 @@ use App\Models\Category;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -16,12 +17,15 @@ class CategoryController extends Controller
     /**
      * GET /api/categories  (publik & admin)
      * Respons: { "data": [ {id, name, slug, description, vehicles_count} ] }
+     * Menerapkan Server-Side Caching (24 jam) untuk mengurangi beban database.
      */
     public function index(): AnonymousResourceCollection
     {
-        return CategoryResource::collection(
-            Category::withCount('vehicles')->orderBy('id')->get()
-        );
+        $categories = Cache::remember('categories:all', now()->addHours(24), function () {
+            return Category::withCount('vehicles')->orderBy('id')->get();
+        });
+
+        return CategoryResource::collection($categories);
     }
 
     /**
@@ -50,6 +54,9 @@ class CategoryController extends Controller
 
         $category = Category::create($validated);
         $category->loadCount('vehicles');
+
+        // Invalidate Server Cache kategori
+        Cache::forget('categories:all');
 
         return response()->json([
             'message' => 'Kategori berhasil ditambahkan.',
@@ -91,6 +98,9 @@ class CategoryController extends Controller
         $category->update($validated);
         $category->loadCount('vehicles');
 
+        // Invalidate Server Cache kategori
+        Cache::forget('categories:all');
+
         return response()->json([
             'message' => 'Kategori berhasil diperbarui.',
             'data' => new CategoryResource($category),
@@ -111,6 +121,9 @@ class CategoryController extends Controller
         }
 
         $category->delete();
+
+        // Invalidate Server Cache kategori
+        Cache::forget('categories:all');
 
         return response()->json([
             'message' => 'Kategori berhasil dihapus.',

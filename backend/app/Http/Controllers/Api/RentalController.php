@@ -9,6 +9,7 @@ use App\Models\Vehicle;
 use App\Services\RentalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,21 +17,26 @@ class RentalController extends Controller
 {
     /**
      * GET /api/addons  (publik) - daftar add-on + persentase DP untuk frontend.
+     * Menerapkan Server-Side Cache (24 jam).
      */
     public function addons(): JsonResponse
     {
-        $addons = collect(config('rental.addons'))
-            ->map(fn (array $addon, string $code) => [
-                'code' => $code,
-                'name' => $addon['name'],
-                'price_per_day' => $addon['price_per_day'],
-            ])
-            ->values();
+        $payload = Cache::remember('rental:addons_and_dp', now()->addHours(24), function () {
+            $addons = collect(config('rental.addons'))
+                ->map(fn (array $addon, string $code) => [
+                    'code' => $code,
+                    'name' => $addon['name'],
+                    'price_per_day' => $addon['price_per_day'],
+                ])
+                ->values();
 
-        return response()->json([
-            'data' => $addons,
-            'dp_percent' => config('rental.dp_percent'),
-        ]);
+            return [
+                'data' => $addons,
+                'dp_percent' => config('rental.dp_percent'),
+            ];
+        });
+
+        return response()->json($payload);
     }
 
     /**
