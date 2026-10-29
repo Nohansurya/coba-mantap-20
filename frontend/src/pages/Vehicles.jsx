@@ -7,70 +7,78 @@ export default function Vehicles() {
   const [categories, setCategories] = useState([]);
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("");
   const [minRating, setMinRating] = useState("");
   const [sort, setSort] = useState("");
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [error, setError] = useState(null);
   const [categoriesError, setCategoriesError] = useState(null);
 
+  // Debounce HANYA untuk input pencarian teks agar tidak request pada setiap ketikan
   useEffect(() => {
-    let active = true;
+    const handler = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [search]);
+
+  // Lazy Fetch Kategori: Hanya di-request saat pengguna mengklik/fokus pada dropdown kategori.
+  // Di awal saat halaman pertama kali dibuka, TIDAK ADA request kategori sama sekali.
+  const loadCategoriesIfNeeded = () => {
+    if (categories.length > 0 || categoriesLoading) return;
+    setCategoriesLoading(true);
+    setCategoriesError(null);
 
     getCategories()
       .then((data) => {
-        if (active) setCategories(data);
+        setCategories(data);
+      })
+      .catch(() => {
+        setCategoriesError("Gagal memuat kategori. Silakan coba lagi.");
+      })
+      .finally(() => {
+        setCategoriesLoading(false);
+      });
+  };
+
+  // Muat armada kendaraan secara instan pada load pertama & filter
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+
+    getVehicles({
+      category,
+      q: debouncedSearch,
+      status,
+      min_rating: minRating,
+      sort,
+      page,
+    })
+      .then(({ vehicles: results, meta: pagination }) => {
+        if (!active) return;
+        setVehicles(results);
+        setMeta(pagination);
       })
       .catch(() => {
         if (active) {
-          setCategoriesError("Gagal memuat kategori. Coba muat ulang halaman.");
+          setError("Gagal memuat daftar armada. Coba muat ulang halaman.");
         }
       })
       .finally(() => {
-        if (active) setCategoriesLoading(false);
+        if (active) setLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      setError(null);
-      getVehicles({
-        category,
-        q: search.trim(),
-        status,
-        min_rating: minRating,
-        sort,
-        page,
-      })
-        .then(({ vehicles: results, meta: pagination }) => {
-          if (!active) return;
-          setVehicles(results);
-          setMeta(pagination);
-        })
-        .catch(() => {
-          if (active) {
-            setError("Gagal memuat daftar armada. Coba muat ulang halaman.");
-          }
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 250);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [category, search, status, minRating, sort, page]);
+  }, [category, debouncedSearch, status, minRating, sort, page]);
 
   const updateFilter = (setter) => (event) => {
     setter(event.target.value);
@@ -80,6 +88,7 @@ export default function Vehicles() {
   const resetFilters = () => {
     setCategory("");
     setSearch("");
+    setDebouncedSearch("");
     setStatus("");
     setMinRating("");
     setSort("");
@@ -113,22 +122,29 @@ export default function Vehicles() {
             <input
               type="search"
               value={search}
-              onChange={updateFilter(setSearch)}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari armada (Avanza, Innova, dll)..."
               aria-label="Cari nama kendaraan"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-9 pr-3 py-2 text-xs focus:bg-white focus:outline-2 focus:outline-teal-800 transition"
             />
           </div>
 
-          {/* Category Filter */}
+          {/* Category Filter (On-Demand Fetch on Focus/Click) */}
           <div>
             <select
               value={category}
+              onFocus={loadCategoriesIfNeeded}
+              onMouseDown={loadCategoriesIfNeeded}
               onChange={updateFilter(setCategory)}
               aria-label="Filter kategori"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs focus:bg-white focus:outline-2 focus:outline-teal-800 transition"
             >
               <option value="">Semua Kategori</option>
+              {categoriesLoading && (
+                <option disabled value="__loading">
+                  ⏳ Memuat pilihan kategori...
+                </option>
+              )}
               {categories.map((c) => (
                 <option key={c.id} value={c.slug}>
                   {c.name}
@@ -205,11 +221,23 @@ export default function Vehicles() {
         </div>
       )}
 
-      {/* Loading Skeleton / Spinner */}
+      {/* Loading Skeleton Cards (Memberikan feedback visual instan) */}
       {loading && (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-teal-800 border-t-transparent" />
-          <p className="mt-3 text-xs">Memuat katalog kendaraan...</p>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div
+              key={i}
+              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm animate-pulse space-y-4"
+            >
+              <div className="aspect-[16/10] w-full rounded-xl bg-slate-200" />
+              <div className="h-4 w-1/3 rounded bg-slate-200" />
+              <div className="h-5 w-2/3 rounded bg-slate-200" />
+              <div className="flex justify-between pt-2 border-t border-slate-100">
+                <div className="h-5 w-24 rounded bg-slate-200" />
+                <div className="h-8 w-20 rounded-xl bg-slate-200" />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

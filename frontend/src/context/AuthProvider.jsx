@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import api from '../services/api'
 import { AuthContext } from './AuthContext'
 
@@ -6,10 +6,12 @@ export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   // Selama token ada tapi /me belum selesai, anggap masih memuat.
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')))
+  const fetchedRef = useRef(false)
 
   // Saat aplikasi dimuat: kalau ada token, tanya server siapa pemiliknya.
   useEffect(() => {
-    if (!localStorage.getItem('token')) return
+    if (!localStorage.getItem('token') || fetchedRef.current) return
+    fetchedRef.current = true
 
     api
       .get('/me')

@@ -1,11 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RentalController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\VehicleController;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,7 +20,7 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 Route::get('/addons', [RentalController::class, 'addons']);
 
-// [Anggota 1] Master data publik: categories, vehicles, booked-dates -> tambahkan di bawah ini
+// [Anggota 1] Master data publik: categories, vehicles, booked-dates
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/vehicles', [VehicleController::class, 'index']);
 Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show']);
@@ -43,8 +43,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // ===== Khusus admin =====
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
-    // [Anggota 1] CRUD kendaraan -> tambahkan di bawah ini
-
+    // [Anggota 1] CRUD kendaraan
+    Route::get('/vehicles', [VehicleController::class, 'adminIndex']);
+    Route::post('/vehicles', [VehicleController::class, 'store']);
+    Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update']);
+    Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy']);
 
     // [Anggota 2] Verifikasi pembayaran
     Route::get('/payments', [PaymentController::class, 'index']);

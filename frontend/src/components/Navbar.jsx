@@ -43,7 +43,7 @@ export default function Navbar() {
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-7">
+        <nav className="hidden md:flex items-center gap-5 lg:gap-7">
           <NavLink to="/" className={linkClass}>
             Beranda
           </NavLink>
@@ -58,19 +58,34 @@ export default function Navbar() {
           )}
 
           {isAdmin && (
-            <NavLink
-              to="/admin/payments"
-              className={({ isActive }) =>
-                `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition ${
-                  isActive
-                    ? "bg-amber-500 text-white shadow-sm"
-                    : "bg-amber-100 text-amber-900 hover:bg-amber-200"
-                }`
-              }
-            >
-              <span>🛡️</span>
-              <span>Verifikasi Pembayaran</span>
-            </NavLink>
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+              <NavLink
+                to="/admin/vehicles"
+                className={({ isActive }) =>
+                  `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition ${
+                    isActive
+                      ? "bg-teal-800 text-white shadow-sm"
+                      : "bg-teal-100 text-teal-900 hover:bg-teal-200"
+                  }`
+                }
+              >
+                <span>🚘</span>
+                <span>Kelola Armada</span>
+              </NavLink>
+              <NavLink
+                to="/admin/payments"
+                className={({ isActive }) =>
+                  `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition ${
+                    isActive
+                      ? "bg-amber-500 text-white shadow-sm"
+                      : "bg-amber-100 text-amber-900 hover:bg-amber-200"
+                  }`
+                }
+              >
+                <span>🛡️</span>
+                <span>Verifikasi Pembayaran</span>
+              </NavLink>
+            </div>
           )}
 
           <NavLink
@@ -226,13 +241,25 @@ export default function Navbar() {
             </NavLink>
           )}
           {isAdmin && (
-            <NavLink
-              to="/admin/payments"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-semibold text-amber-800"
-            >
-              🛡️ Verifikasi Pembayaran (Admin)
-            </NavLink>
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Menu Administrator
+              </p>
+              <NavLink
+                to="/admin/vehicles"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block text-sm font-semibold text-teal-800"
+              >
+                🚘 Kelola Armada
+              </NavLink>
+              <NavLink
+                to="/admin/payments"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block text-sm font-semibold text-amber-800"
+              >
+                🛡️ Verifikasi Pembayaran
+              </NavLink>
+            </div>
           )}
 
           <div className="border-t border-slate-200 pt-3">
