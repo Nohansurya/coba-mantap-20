@@ -7,6 +7,7 @@ import { getAddons } from "../services/addonService";
 import { rupiah } from "../utils/format";
 import { countDays, estimateItem } from "../utils/pricing";
 import PaymentModal from "../components/PaymentModal";
+import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 
 const itemErrors = (errors, index) =>
   Object.entries(errors)
@@ -29,6 +30,10 @@ export default function Cart() {
   const [error, setError] = useState(null);
   const [rental, setRental] = useState(null);
   const [isDpModalOpen, setIsDpModalOpen] = useState(false);
+
+  // Modal Syarat & Ketentuan
+  const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
+  const [isTermsViewOnly, setIsTermsViewOnly] = useState(false);
 
   useEffect(() => {
     getAddons()
@@ -131,112 +136,148 @@ export default function Cart() {
     );
   }
 
-  // Tampilan saat keranjang kosong
+  // Keranjang kosong
   if (items.length === 0) {
     return (
-      <div className="max-w-xl mx-auto py-12 text-center rounded-2xl border border-dashed border-slate-300 bg-white p-10">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-50 text-2xl text-teal-800">
-          🛒
-        </div>
-        <h1 className="mt-4 text-xl font-bold text-slate-900">
-          Keranjang Sewa Masih Kosong
+      <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm max-w-lg mx-auto my-12 space-y-4">
+        <span className="text-5xl block mb-2">🛒</span>
+        <h1 className="text-2xl font-black text-slate-900">
+          Keranjang Sewa Kosong
         </h1>
-        <p className="mt-2 text-sm text-slate-500">
-          Anda belum memilih armada untuk disewa. Silakan jelajahi katalog mobil atau motor kami di Bali.
+        <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+          Anda belum memilih armada untuk disewa. Jelajahi katalog kendaraan kami dan pilih unit terbaik untuk perjalanan Anda di Bali.
         </p>
-        <Link
-          to="/vehicles"
-          className="mt-6 inline-flex rounded-xl bg-teal-800 px-5 py-2.5 text-xs font-bold text-white hover:bg-teal-900 transition shadow-sm"
-        >
-          Lihat Katalog Armada →
-        </Link>
+        <div className="pt-2">
+          <Link
+            to="/vehicles"
+            className="inline-flex rounded-xl bg-teal-800 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition"
+          >
+            Lihat Katalog Armada →
+          </Link>
+        </div>
       </div>
     );
   }
 
-  const total = items.reduce((sum, i) => sum + estimateItem(i, addons), 0);
-  const dpEstimate = Math.round((total * dpPercent) / 100);
   const errors = error?.errors ?? {};
-  const addonName = (code) => addons.find((a) => a.code === code)?.name ?? code;
+  const total = items.reduce(
+    (sum, item) => sum + estimateItem(item, addons),
+    0
+  );
+  const dpEstimate = Math.round((total * dpPercent) / 100);
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-4">
+    <div className="space-y-6 pb-12">
+      <div className="flex items-center justify-between border-b border-slate-200/80 pb-5">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">
-            Keranjang Sewa ({items.length} Unit)
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight sm:text-3xl">
+            Keranjang Sewa Armada
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Periksa kembali armada, durasi tanggal pemakaian, dan fasilitas add-on sebelum checkout invoice.
+            Periksa kembali rentang tanggal, opsi supir, dan kelengkapan sewa sebelum melanjutkan.
           </p>
         </div>
         <button
+          type="button"
           onClick={clear}
-          className="text-xs font-semibold text-rose-700 hover:text-rose-900 hover:underline self-start sm:self-auto"
+          className="text-xs font-semibold text-rose-600 hover:text-rose-800 hover:underline"
         >
           Kosongkan Keranjang
         </button>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
-        {/* Kolom Kiri: Daftar Unit Keranjang */}
-        <div className="lg:col-span-2 space-y-4">
+        {/* Kolom Kiri: Daftar Kendaraan di Keranjang */}
+        <div className="space-y-4 lg:col-span-2">
           {items.map((item, index) => {
-            const problems = itemErrors(errors, index);
             const days = countDays(item.start_date, item.end_date);
-            const itemPrice = estimateItem(item, addons);
+            const subtotal = estimateItem(item, addons);
+            const problems = itemErrors(errors, index);
 
             return (
               <div
-                key={item.key}
-                className={`rounded-2xl border bg-white p-5 shadow-sm transition ${
-                  problems.length
-                    ? "border-rose-400 bg-rose-50/20 ring-1 ring-rose-400"
-                    : "border-slate-200/90 hover:border-slate-300"
-                }`}
+                key={`${item.vehicle.id}-${index}`}
+                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4"
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-teal-50 text-xs font-bold text-teal-800">
-                        {index + 1}
-                      </span>
-                      <h2 className="text-base font-bold text-slate-900">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={item.vehicle.image_url}
+                      alt={item.vehicle.name}
+                      className="h-14 w-20 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                    <div>
+                      <h2 className="font-bold text-slate-900 text-sm">
                         {item.vehicle.name}
                       </h2>
-                    </div>
-
-                    <div className="text-xs text-slate-600 space-y-1 pt-1">
-                      <p className="flex items-center gap-1.5">
-                        <span>📅</span>
-                        <span>
-                          {item.start_date} s/d {item.end_date} (
-                          <strong>{days} hari sewa</strong>)
-                        </span>
+                      <p className="text-xs text-slate-400 font-mono mt-0.5">
+                        Plat: {item.vehicle.license_plate}
                       </p>
-                      <p className="text-slate-500">
-                        Tarif dasar: {rupiah(item.vehicle.daily_rate)} / hari
-                      </p>
-                      {item.addons.length > 0 && (
-                        <p className="text-teal-800 font-medium">
-                          Fasilitas: {item.addons.map(addonName).join(", ")}
-                        </p>
-                      )}
                     </div>
                   </div>
 
-                  <div className="text-left sm:text-right flex sm:flex-col justify-between items-center sm:items-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
-                    <span className="text-base font-black text-teal-800">
-                      {rupiah(itemPrice)}
-                    </span>
+                  <div className="flex items-center justify-between sm:justify-end gap-4">
+                    <div className="text-right">
+                      <p className="text-xs text-slate-400">Subtotal Unit</p>
+                      <p className="font-extrabold text-teal-800 text-sm">
+                        {rupiah(subtotal)}
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => removeItem(item.key)}
-                      className="mt-2 text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline"
+                      onClick={() => removeItem(index)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                      title="Hapus dari keranjang"
                     >
-                      Hapus Unit
+                      🗑️
                     </button>
                   </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 text-xs text-slate-600 bg-slate-50/70 p-3.5 rounded-xl border border-slate-100">
+                  <div>
+                    <span className="block text-[10px] uppercase font-bold text-slate-400">
+                      Mulai Sewa:
+                    </span>
+                    <span className="font-semibold text-slate-800">
+                      {item.start_date}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase font-bold text-slate-400">
+                      Selesai Sewa:
+                    </span>
+                    <span className="font-semibold text-slate-800">
+                      {item.end_date} ({days} Hari)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Addons terpilih */}
+                <div className="text-xs space-y-1">
+                  <p className="text-slate-500 font-medium text-[11px]">
+                    Layanan Tambahan Terpilih:
+                  </p>
+                  {item.addons && item.addons.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {item.addons.map((aId) => {
+                        const addonObj = addons.find((a) => a.id === aId);
+                        if (!addonObj) return null;
+                        return (
+                          <span
+                            key={aId}
+                            className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800 border border-teal-200"
+                          >
+                            ✓ {addonObj.name} ({rupiah(addonObj.price)})
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <span className="italic text-slate-400 text-[11px]">
+                      Lepas Kunci (Tanpa Layanan Tambahan)
+                    </span>
+                  )}
                 </div>
 
                 {problems.map((message) => (
@@ -304,6 +345,22 @@ export default function Cart() {
               *Harga final dihitung dan divalidasi langsung oleh server database untuk memastikan tidak ada konflik jadwal.
             </p>
 
+            {/* Link Syarat & Ketentuan */}
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-500 font-medium">Aturan & Denda:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTermsViewOnly(true);
+                  setIsTermsModalOpen(true);
+                }}
+                className="font-bold text-teal-800 hover:text-teal-950 underline inline-flex items-center gap-1"
+              >
+                <span>📜</span>
+                <span>Baca Syarat & Ketentuan</span>
+              </button>
+            </div>
+
             {error && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 space-y-1">
                 <p className="font-bold">{error.message}</p>
@@ -329,7 +386,10 @@ export default function Cart() {
             ) : (
               <button
                 type="button"
-                onClick={checkout}
+                onClick={() => {
+                  setIsTermsViewOnly(false);
+                  setIsTermsModalOpen(true);
+                }}
                 disabled={busy || loading}
                 className="w-full rounded-xl bg-teal-800 py-3.5 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition disabled:opacity-60 flex items-center justify-center gap-2"
               >
@@ -340,7 +400,7 @@ export default function Cart() {
                   </>
                 ) : (
                   <>
-                    <span>Buat Pesanan & Bayar DP</span>
+                    <span>Lanjut ke Pembayaran</span>
                     <span>→</span>
                   </>
                 )}
@@ -359,6 +419,14 @@ export default function Cart() {
           </div>
         </div>
       </div>
+
+      {/* Modal Syarat & Ketentuan Sewa */}
+      <TermsAndConditionsModal
+        isOpen={isTermsModalOpen}
+        onClose={() => setIsTermsModalOpen(false)}
+        showAcceptButton={!isTermsViewOnly}
+        onAccept={checkout}
+      />
     </div>
   );
 }

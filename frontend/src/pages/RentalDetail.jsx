@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import PaymentModal from "../components/PaymentModal";
+import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import api, { extractErrors } from "../services/api";
 import { cancelRental, getRental } from "../services/rentalService";
 import { rupiah } from "../utils/format";
@@ -19,6 +20,9 @@ export default function RentalDetail() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState("dp"); // 'dp' | 'settlement'
   const [modalAmount, setModalAmount] = useState(0);
+
+  // Modal Syarat & Ketentuan Sewa
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
 
   const fetchRental = useCallback(async () => {
     try {
@@ -192,11 +196,21 @@ export default function RentalDetail() {
             </p>
           </div>
 
-          <div className="text-left sm:text-right">
-            <span className="text-xs text-slate-400 block font-medium">Total Tagihan</span>
-            <span className="text-2xl font-black text-teal-800">
-              {rupiah(rental.grand_total)}
-            </span>
+          <div className="flex flex-col sm:items-end gap-2">
+            <div>
+              <span className="text-xs text-slate-400 block font-medium">Total Tagihan</span>
+              <span className="text-2xl font-black text-teal-800">
+                {rupiah(rental.grand_total)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsTermsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shadow-2xs self-start sm:self-auto"
+            >
+              <span>📜</span>
+              <span>Syarat & Ketentuan Sewa</span>
+            </button>
           </div>
         </div>
 
@@ -484,6 +498,13 @@ export default function RentalDetail() {
         onSuccess={() => {
           fetchRental();
         }}
+      />
+
+      {/* Modal Syarat & Ketentuan Sewa */}
+      <TermsAndConditionsModal
+        isOpen={isTermsOpen}
+        onClose={() => setIsTermsOpen(false)}
+        showAcceptButton={false}
       />
     </div>
   );
