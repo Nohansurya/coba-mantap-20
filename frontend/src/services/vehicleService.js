@@ -7,6 +7,10 @@ function unwrap(res) {
 // In-memory cache untuk kategori (tidak berubah-ubah selama sesi aplikasi, mencegah request ganda ke dev server)
 let cachedCategoriesPromise = null;
 
+export function invalidateCategoriesCache() {
+  cachedCategoriesPromise = null;
+}
+
 // -----------------------------------------------------------------------------
 // Public Endpoints
 // -----------------------------------------------------------------------------

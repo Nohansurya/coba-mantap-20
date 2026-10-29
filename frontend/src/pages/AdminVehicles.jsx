@@ -281,14 +281,23 @@ export default function AdminVehicles() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition self-start sm:self-auto"
-        >
-          <span>+</span>
-          <span>Tambah Kendaraan Baru</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            to="/admin/categories"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-teal-800 transition"
+          >
+            <span>📁</span>
+            <span>Kelola Kategori</span>
+          </Link>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-800 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition"
+          >
+            <span>+</span>
+            <span>Tambah Kendaraan Baru</span>
+          </button>
+        </div>
       </div>
 
       {actionSuccess && (

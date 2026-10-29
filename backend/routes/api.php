@@ -49,6 +49,11 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update']);
     Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy']);
 
+    // [Anggota 1] CRUD kategori
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::put('/categories/{category}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
+
     // [Anggota 2] Verifikasi pembayaran
     Route::get('/payments', [PaymentController::class, 'index']);
     Route::put('/payments/{payment}/verify', [PaymentController::class, 'verify']);

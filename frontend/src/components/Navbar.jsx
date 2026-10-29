@@ -3,13 +3,6 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 
-const linkClass = ({ isActive }) =>
-  `inline-flex items-center text-sm font-medium transition-colors duration-150 ${
-    isActive
-      ? "text-teal-700 font-semibold"
-      : "text-slate-600 hover:text-teal-800"
-  }`;
-
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { items } = useCart();
@@ -24,10 +17,184 @@ export default function Navbar() {
 
   const isAdmin = user?.role === "admin";
 
+  // =========================================================================
+  // 1. TAMPILAN NAVBAR KHUSUS ADMINISTRATOR
+  // Hanya menampilkan panel operasional kontrol rental: Kategori, Armada, Pembayaran.
+  // Tidak menampilkan Beranda pelanggan, Keranjang, maupun Pesanan Saya.
+  // =========================================================================
+  if (isAdmin) {
+    const adminLinkClass = ({ isActive }) =>
+      `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+        isActive
+          ? "bg-teal-500/20 text-teal-300 border border-teal-500/40 shadow-xs"
+          : "text-slate-300 hover:text-white hover:bg-slate-800"
+      }`;
+
+    return (
+      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-900 text-white shadow-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+          {/* Brand Logo Admin */}
+          <Link
+            to="/admin/vehicles"
+            className="flex items-center gap-3 group"
+            title="Kembali ke Dashboard Armada Admin"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500 text-slate-950 font-black shadow-md shadow-teal-500/20 transition-transform group-hover:scale-105">
+              <span className="text-xl">🛡️</span>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-black tracking-tight text-white">
+                  Rental<span className="text-teal-400">Bali</span>
+                </span>
+                <span className="rounded-full bg-teal-500/20 border border-teal-500/40 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest text-teal-300">
+                  ADMIN
+                </span>
+              </div>
+              <span className="hidden text-[10px] uppercase tracking-wider text-slate-400 sm:block -mt-0.5 font-semibold">
+                Control & Management Portal
+              </span>
+            </div>
+          </Link>
+
+          {/* Desktop Admin Navigation: Hanya Fitur Operasional Admin */}
+          <nav className="hidden md:flex items-center gap-2">
+            <NavLink to="/admin/categories" className={adminLinkClass}>
+              <span>📁</span>
+              <span>Kelola Kategori</span>
+            </NavLink>
+
+            <NavLink to="/admin/vehicles" className={adminLinkClass}>
+              <span>🚘</span>
+              <span>Kelola Armada</span>
+            </NavLink>
+
+            <NavLink to="/admin/payments" className={adminLinkClass}>
+              <span>💳</span>
+              <span>Verifikasi Pembayaran</span>
+            </NavLink>
+          </nav>
+
+          {/* User Info Admin & Tombol Keluar */}
+          <div className="hidden md:flex items-center gap-4">
+            <div className="text-right border-r border-slate-800 pr-4">
+              <p className="text-xs font-bold text-white leading-tight">
+                {user.name}
+              </p>
+              <p className="text-[10px] text-teal-400 font-semibold uppercase tracking-wider">
+                Super Administrator
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 py-1.5 text-xs font-bold text-slate-300 shadow-sm transition hover:bg-rose-500/20 hover:text-rose-300 hover:border-rose-500/40"
+            >
+              Keluar
+            </button>
+          </div>
+
+          {/* Mobile Menu Button for Admin */}
+          <div className="flex items-center gap-2 md:hidden">
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="rounded-xl p-2 text-slate-300 hover:bg-slate-800 focus:outline-none"
+              aria-label="Menu Admin"
+            >
+              <svg
+                className="w-6 h-6"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                {mobileMenuOpen ? (
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                ) : (
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 6h16M4 12h16M4 18h16"
+                  />
+                )}
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Dropdown for Admin */}
+        {mobileMenuOpen && (
+          <div className="border-t border-slate-800 bg-slate-900 px-4 py-4 md:hidden space-y-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Panel Kontrol Administrator
+            </p>
+            <div className="space-y-1">
+              <NavLink
+                to="/admin/categories"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+              >
+                <span>📁</span>
+                <span>Kelola Kategori Kendaraan</span>
+              </NavLink>
+              <NavLink
+                to="/admin/vehicles"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+              >
+                <span>🚘</span>
+                <span>Kelola Armada Kendaraan</span>
+              </NavLink>
+              <NavLink
+                to="/admin/payments"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+              >
+                <span>💳</span>
+                <span>Verifikasi Pembayaran Sewa</span>
+              </NavLink>
+            </div>
+
+            <div className="border-t border-slate-800 pt-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold text-white">{user.name}</p>
+                  <p className="text-[10px] text-teal-400">Administrator</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
+                >
+                  Keluar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+    );
+  }
+
+  // =========================================================================
+  // 2. TAMPILAN NAVBAR PELANGGAN / CUSTOMER & GUEST
+  // =========================================================================
+  const customerLinkClass = ({ isActive }) =>
+    `inline-flex items-center text-sm font-medium transition-colors duration-150 ${
+      isActive
+        ? "text-teal-700 font-semibold"
+        : "text-slate-600 hover:text-teal-800"
+    }`;
+
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        {/* Brand Logo */}
+        {/* Brand Logo Customer */}
         <Link to="/" className="flex items-center gap-2.5 group">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-800 text-white shadow-md shadow-teal-900/15 transition-transform group-hover:scale-105">
             <span className="text-xl">🚗</span>
@@ -42,50 +209,19 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-5 lg:gap-7">
-          <NavLink to="/" className={linkClass}>
+        {/* Desktop Customer Navigation */}
+        <nav className="hidden md:flex items-center gap-6 lg:gap-8">
+          <NavLink to="/" className={customerLinkClass}>
             Beranda
           </NavLink>
-          <NavLink to="/vehicles" className={linkClass}>
+          <NavLink to="/vehicles" className={customerLinkClass}>
             Katalog Armada
           </NavLink>
 
           {user && (
-            <NavLink to="/rentals" className={linkClass}>
+            <NavLink to="/rentals" className={customerLinkClass}>
               Pesanan Saya
             </NavLink>
-          )}
-
-          {isAdmin && (
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-              <NavLink
-                to="/admin/vehicles"
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition ${
-                    isActive
-                      ? "bg-teal-800 text-white shadow-sm"
-                      : "bg-teal-100 text-teal-900 hover:bg-teal-200"
-                  }`
-                }
-              >
-                <span>🚘</span>
-                <span>Kelola Armada</span>
-              </NavLink>
-              <NavLink
-                to="/admin/payments"
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition ${
-                    isActive
-                      ? "bg-amber-500 text-white shadow-sm"
-                      : "bg-amber-100 text-amber-900 hover:bg-amber-200"
-                  }`
-                }
-              >
-                <span>🛡️</span>
-                <span>Verifikasi Pembayaran</span>
-              </NavLink>
-            </div>
           )}
 
           <NavLink
@@ -129,10 +265,11 @@ export default function Navbar() {
                   {user.name}
                 </p>
                 <p className="text-[11px] capitalize text-slate-400">
-                  {user.role === "admin" ? "⭐ Administrator" : "Pelanggan"}
+                  Pelanggan
                 </p>
               </div>
               <button
+                type="button"
                 onClick={handleLogout}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-red-700 hover:border-red-200"
               >
@@ -174,7 +311,7 @@ export default function Navbar() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth={2}
-                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
               />
             </svg>
             {items.length > 0 && (
@@ -214,7 +351,7 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile dropdown */}
+      {/* Mobile dropdown for Customer */}
       {mobileMenuOpen && (
         <div className="border-b border-slate-200 bg-white px-4 py-4 md:hidden space-y-3">
           <NavLink
@@ -240,27 +377,6 @@ export default function Navbar() {
               Pesanan Saya
             </NavLink>
           )}
-          {isAdmin && (
-            <div className="pt-2 border-t border-slate-100 space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Menu Administrator
-              </p>
-              <NavLink
-                to="/admin/vehicles"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block text-sm font-semibold text-teal-800"
-              >
-                🚘 Kelola Armada
-              </NavLink>
-              <NavLink
-                to="/admin/payments"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block text-sm font-semibold text-amber-800"
-              >
-                🛡️ Verifikasi Pembayaran
-              </NavLink>
-            </div>
-          )}
 
           <div className="border-t border-slate-200 pt-3">
             {user ? (
@@ -269,6 +385,7 @@ export default function Navbar() {
                   Login sebagai: <span className="text-slate-900">{user.name}</span>
                 </p>
                 <button
+                  type="button"
                   onClick={handleLogout}
                   className="w-full rounded-md border border-slate-200 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
                 >
