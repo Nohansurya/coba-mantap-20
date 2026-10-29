@@ -19,12 +19,12 @@ export default function Navbar() {
 
   // =========================================================================
   // 1. TAMPILAN NAVBAR KHUSUS ADMINISTRATOR
-  // Hanya menampilkan panel operasional kontrol rental: Kategori, Armada, Pembayaran.
+  // Hanya menampilkan panel operasional kontrol rental: Serah Terima, Pembayaran, Armada, Kategori.
   // Tidak menampilkan Beranda pelanggan, Keranjang, maupun Pesanan Saya.
   // =========================================================================
   if (isAdmin) {
     const adminLinkClass = ({ isActive }) =>
-      `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+      `inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition ${
         isActive
           ? "bg-teal-500/20 text-teal-300 border border-teal-500/40 shadow-xs"
           : "text-slate-300 hover:text-white hover:bg-slate-800"
@@ -35,9 +35,9 @@ export default function Navbar() {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           {/* Brand Logo Admin */}
           <Link
-            to="/admin/vehicles"
+            to="/admin/rentals"
             className="flex items-center gap-3 group"
-            title="Kembali ke Dashboard Armada Admin"
+            title="Ke Halaman Operasional Transaksi & Serah Terima"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500 text-slate-950 font-black shadow-md shadow-teal-500/20 transition-transform group-hover:scale-105">
               <span className="text-xl">🛡️</span>
@@ -58,10 +58,15 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Admin Navigation: Hanya Fitur Operasional Admin */}
-          <nav className="hidden md:flex items-center gap-2">
-            <NavLink to="/admin/categories" className={adminLinkClass}>
-              <span>📁</span>
-              <span>Kelola Kategori</span>
+          <nav className="hidden md:flex items-center gap-1.5 lg:gap-2">
+            <NavLink to="/admin/rentals" className={adminLinkClass}>
+              <span>🔑</span>
+              <span>Serah Terima</span>
+            </NavLink>
+
+            <NavLink to="/admin/payments" className={adminLinkClass}>
+              <span>💳</span>
+              <span>Verifikasi Pembayaran</span>
             </NavLink>
 
             <NavLink to="/admin/vehicles" className={adminLinkClass}>
@@ -69,9 +74,9 @@ export default function Navbar() {
               <span>Kelola Armada</span>
             </NavLink>
 
-            <NavLink to="/admin/payments" className={adminLinkClass}>
-              <span>💳</span>
-              <span>Verifikasi Pembayaran</span>
+            <NavLink to="/admin/categories" className={adminLinkClass}>
+              <span>📁</span>
+              <span>Kelola Kategori</span>
             </NavLink>
           </nav>
 
@@ -135,12 +140,20 @@ export default function Navbar() {
             </p>
             <div className="space-y-1">
               <NavLink
-                to="/admin/categories"
+                to="/admin/rentals"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
               >
-                <span>📁</span>
-                <span>Kelola Kategori Kendaraan</span>
+                <span>🔑</span>
+                <span>Operasional Serah Terima (Handover)</span>
+              </NavLink>
+              <NavLink
+                to="/admin/payments"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+              >
+                <span>💳</span>
+                <span>Verifikasi Pembayaran Sewa</span>
               </NavLink>
               <NavLink
                 to="/admin/vehicles"
@@ -151,12 +164,12 @@ export default function Navbar() {
                 <span>Kelola Armada Kendaraan</span>
               </NavLink>
               <NavLink
-                to="/admin/payments"
+                to="/admin/categories"
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
               >
-                <span>💳</span>
-                <span>Verifikasi Pembayaran Sewa</span>
+                <span>📁</span>
+                <span>Kelola Kategori Kendaraan</span>
               </NavLink>
             </div>
 
@@ -244,7 +257,7 @@ export default function Navbar() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth={2}
-                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
+                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"
               />
             </svg>
             <span>Keranjang</span>

@@ -58,4 +58,8 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::get('/payments', [PaymentController::class, 'index']);
     Route::put('/payments/{payment}/verify', [PaymentController::class, 'verify']);
     Route::put('/payments/{payment}/reject', [PaymentController::class, 'reject']);
+
+    // Transaksi sewa & Serah terima armada (Handover)
+    Route::get('/rentals', [RentalController::class, 'adminIndex']);
+    Route::put('/rentals/{rental}/handover', [RentalController::class, 'handover']);
 });
