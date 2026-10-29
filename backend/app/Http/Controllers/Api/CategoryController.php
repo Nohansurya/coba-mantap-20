@@ -7,7 +7,6 @@ use App\Http\Resources\CategoryResource;
 use App\Models\Category;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -16,16 +15,29 @@ class CategoryController extends Controller
 {
     /**
      * GET /api/categories  (publik & admin)
-     * Respons: { "data": [ {id, name, slug, description, vehicles_count} ] }
-     * Menerapkan Server-Side Caching (24 jam) untuk mengurangi beban database.
+     * Respons: { "data": [ {id, name, slug, description, vehicles_count} ], "meta": { "cached": bool } }
+     * Menerapkan Server-Side Caching (24 jam) menggunakan primitive array resolusi
+     * untuk mencegah error serialisasi class PHP (incomplete object).
      */
-    public function index(): AnonymousResourceCollection
+    public function index(): JsonResponse
     {
+        $isCached = Cache::has('categories:all');
+
         $categories = Cache::remember('categories:all', now()->addHours(24), function () {
-            return Category::withCount('vehicles')->orderBy('id')->get();
+            // resolve() mengubah koleksi Eloquent Model menjadi array primitif yang aman diserialisasi
+            return CategoryResource::collection(
+                Category::withCount('vehicles')->orderBy('id')->get()
+            )->resolve();
         });
 
-        return CategoryResource::collection($categories);
+        return response()->json([
+            'data' => $categories,
+            'meta' => [
+                'cached' => $isCached,
+                'cache_source' => $isCached ? 'server_cache' : 'database_query',
+                'ttl' => '24 hours',
+            ],
+        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS');
     }
 
     /**

@@ -21,6 +21,8 @@ class RentalController extends Controller
      */
     public function addons(): JsonResponse
     {
+        $isCached = Cache::has('rental:addons_and_dp');
+
         $payload = Cache::remember('rental:addons_and_dp', now()->addHours(24), function () {
             $addons = collect(config('rental.addons'))
                 ->map(fn (array $addon, string $code) => [
@@ -28,7 +30,8 @@ class RentalController extends Controller
                     'name' => $addon['name'],
                     'price_per_day' => $addon['price_per_day'],
                 ])
-                ->values();
+                ->values()
+                ->all();
 
             return [
                 'data' => $addons,
@@ -36,7 +39,14 @@ class RentalController extends Controller
             ];
         });
 
-        return response()->json($payload);
+        return response()->json([
+            'data' => $payload['data'],
+            'dp_percent' => $payload['dp_percent'],
+            'meta' => [
+                'cached' => $isCached,
+                'cache_source' => $isCached ? 'server_cache' : 'config_store',
+            ],
+        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS');
     }
 
     /**
