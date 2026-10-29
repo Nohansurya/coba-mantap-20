@@ -40,7 +40,7 @@ class RentalController extends Controller
     {
         $rentals = $request->user()
             ->rentals()
-            ->with('items.vehicle', 'items.addons')
+            ->with('items.vehicle', 'items.addons', 'items.returnRecord')
             ->latest('id')
             ->paginate(10);
 
@@ -66,7 +66,7 @@ class RentalController extends Controller
         $this->ensureCanAccess($request, $rental);
 
         return response()->json(
-            $rental->load('user', 'items.vehicle', 'items.addons', 'payments')
+            $rental->load('user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments')
         );
     }
 
@@ -85,7 +85,7 @@ class RentalController extends Controller
 
         $rental->update(['status' => 'cancelled']);
 
-        return response()->json($rental->load('items.vehicle', 'items.addons'));
+        return response()->json($rental->load('items.vehicle', 'items.addons', 'items.returnRecord'));
     }
 
     // =========================================================================
@@ -103,7 +103,7 @@ class RentalController extends Controller
         $perPage = (int) $request->query('per_page', 10);
 
         $query = Rental::query()
-            ->with(['user', 'items.vehicle', 'items.addons', 'payments'])
+            ->with(['user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments'])
             ->latest('id');
 
         if (! empty($status)) {
@@ -148,7 +148,7 @@ class RentalController extends Controller
 
         return response()->json([
             'message' => 'Serah terima armada berhasil. Status pesanan kini aktif.',
-            'data' => $rental->fresh(['user', 'items.vehicle', 'items.addons', 'payments']),
+            'data' => $rental->fresh(['user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments']),
         ]);
     }
 

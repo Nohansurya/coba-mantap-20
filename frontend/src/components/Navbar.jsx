@@ -64,6 +64,11 @@ export default function Navbar() {
               <span>Serah Terima</span>
             </NavLink>
 
+            <NavLink to="/admin/returns" className={adminLinkClass}>
+              <span>🔄</span>
+              <span>Pengembalian</span>
+            </NavLink>
+
             <NavLink to="/admin/payments" className={adminLinkClass}>
               <span>💳</span>
               <span>Verifikasi Pembayaran</span>
@@ -146,6 +151,14 @@ export default function Navbar() {
               >
                 <span>🔑</span>
                 <span>Operasional Serah Terima (Handover)</span>
+              </NavLink>
+              <NavLink
+                to="/admin/returns"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+              >
+                <span>🔄</span>
+                <span>Pemeriksaan & Pengembalian Armada</span>
               </NavLink>
               <NavLink
                 to="/admin/payments"

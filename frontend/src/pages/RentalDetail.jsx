@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import PaymentModal from "../components/PaymentModal";
+import ReturnModal from "../components/ReturnModal";
 import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import api, { extractErrors } from "../services/api";
 import { cancelRental, getRental, handoverRental } from "../services/rentalService";
@@ -23,6 +24,9 @@ export default function RentalDetail() {
 
   // Modal Syarat & Ketentuan Sewa
   const [isTermsOpen, setIsTermsOpen] = useState(false);
+
+  // Modal Pengembalian Unit Khusus Admin
+  const [returnTargetItem, setReturnTargetItem] = useState(null);
 
   // State Handover Khusus Admin
   const [handoverBusy, setHandoverBusy] = useState(false);
@@ -345,15 +349,67 @@ export default function RentalDetail() {
                         )}
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right flex flex-col items-end gap-1.5">
                       <span className="font-black text-teal-800 text-base block">
                         {rupiah(item.subtotal)}
                       </span>
-                      <span className="mt-1 inline-block rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600 capitalize">
-                        Status: {item.status}
+                      <span
+                        className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          item.status === "returned"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : item.status === "active"
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {item.status === "returned"
+                          ? "✓ Selesai Dikembalikan"
+                          : item.status === "active"
+                          ? "🚗 Sedang Digunakan"
+                          : `Status: ${item.status}`}
                       </span>
+
+                      {/* Tombol pengembalian khusus admin jika rental & item active */}
+                      {user?.role === "admin" && rental.status === "active" && item.status === "active" && (
+                        <button
+                          type="button"
+                          onClick={() => setReturnTargetItem({ ...item, rental })}
+                          className="mt-1 px-3 py-1 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs"
+                        >
+                          <span>🔄</span>
+                          <span>Input Pengembalian</span>
+                        </button>
+                      )}
                     </div>
                   </div>
+
+                  {/* Info Catatan Pengembalian & Denda jika sudah dikembalikan */}
+                  {item.return_record && (
+                    <div className="mt-3 pt-3 border-t border-slate-200/80 bg-slate-50/80 -mx-4 -mb-4 p-4 rounded-b-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-xs">
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <span>🏁</span> Dikembalikan pada: {item.return_record.return_date}
+                        </span>
+                        {item.return_record.damage_notes && (
+                          <p className="text-[11px] text-slate-500 italic">
+                            Catatan kondisi fisik: &ldquo;{item.return_record.damage_notes}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        {Number(item.return_record.fine_amount) > 0 ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold text-xs inline-block">
+                            Denda: {rupiah(item.return_record.fine_amount)}
+                            {item.return_record.late_days > 0 ? ` (Telat ${item.return_record.late_days} hari)` : ""}
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-semibold text-xs inline-block">
+                            ✓ Tepat Waktu (Bebas Denda)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -385,7 +441,11 @@ export default function RentalDetail() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900 uppercase">
-                          {p.payment_type === "dp" ? "Uang Muka (DP)" : "Pelunasan"}
+                          {p.payment_type === "dp"
+                            ? "Uang Muka (DP)"
+                            : p.payment_type === "fine"
+                            ? "Denda Keterlambatan / Kerusakan"
+                            : "Pelunasan"}
                         </span>
                         <span className="text-slate-400">•</span>
                         <span className="capitalize text-slate-600">
@@ -612,6 +672,18 @@ export default function RentalDetail() {
         onClose={() => setIsTermsOpen(false)}
         showAcceptButton={false}
       />
+
+      {/* Modal Pengembalian Unit Khusus Admin */}
+      {returnTargetItem && (
+        <ReturnModal
+          isOpen={true}
+          onClose={() => setReturnTargetItem(null)}
+          rentalItem={returnTargetItem}
+          onSuccess={(res) => {
+            fetchRental();
+          }}
+        />
+      )}
     </div>
   );
 }

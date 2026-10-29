@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { extractErrors } from "../services/api";
 import { getAdminRentals, handoverRental } from "../services/rentalService";
+import ReturnModal from "../components/ReturnModal";
 import { rupiah } from "../utils/format";
 
 export default function AdminRentals() {
@@ -26,6 +27,9 @@ export default function AdminRentals() {
   });
   const [handoverBusy, setHandoverBusy] = useState(false);
   const [handoverError, setHandoverError] = useState(null);
+
+  // Modal Return Unit
+  const [returnTargetItem, setReturnTargetItem] = useState(null);
 
   // Debounce search
   useEffect(() => {
@@ -359,23 +363,52 @@ export default function AdminRentals() {
                     {rental.items?.map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50/70 text-xs"
+                        className="flex flex-col justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/70 text-xs space-y-2"
                       >
-                        <img
-                          src={item.vehicle?.image_url}
-                          alt={item.vehicle?.name}
-                          className="h-12 w-16 rounded-lg object-cover border border-slate-200 shrink-0"
-                        />
-                        <div className="overflow-hidden">
-                          <p className="font-bold text-slate-900 truncate">
-                            {item.vehicle?.name ?? "Kendaraan"}
-                          </p>
-                          <p className="text-[11px] font-mono text-slate-500">
-                            Plat: {item.vehicle?.license_plate ?? "-"}
-                          </p>
-                          <p className="text-[11px] text-teal-700 font-semibold mt-0.5">
-                            📅 {item.start_date} s/d {item.end_date} ({item.total_days} hari)
-                          </p>
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={item.vehicle?.image_url}
+                            alt={item.vehicle?.name}
+                            className="h-12 w-16 rounded-lg object-cover border border-slate-200 shrink-0"
+                          />
+                          <div className="overflow-hidden">
+                            <p className="font-bold text-slate-900 truncate">
+                              {item.vehicle?.name ?? "Kendaraan"}
+                            </p>
+                            <p className="text-[11px] font-mono text-slate-500">
+                              Plat: {item.vehicle?.license_plate ?? "-"}
+                            </p>
+                            <p className="text-[11px] text-teal-700 font-semibold mt-0.5">
+                              📅 {item.start_date} s/d {item.end_date} ({item.total_days} hari)
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Status Unit & Tombol Pengembalian Parsial */}
+                        <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between">
+                          {item.status === "returned" ? (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              ✓ Sudah Dikembalikan {item.return_record?.fine_amount > 0 ? `(Denda: ${rupiah(item.return_record.fine_amount)})` : ''}
+                            </span>
+                          ) : item.status === "active" ? (
+                            <div className="flex items-center justify-between w-full">
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-800">
+                                🚗 Di Jalan
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setReturnTargetItem({ ...item, rental })}
+                                className="px-2.5 py-1 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-[10px] font-bold transition flex items-center gap-1 shadow-2xs"
+                              >
+                                <span>🔄</span>
+                                <span>Pengembalian</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200 text-slate-700 capitalize">
+                              Status: {item.status}
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -608,6 +641,19 @@ export default function AdminRentals() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODAL: Pengembalian Unit Armada & Hitung Denda */}
+      {returnTargetItem && (
+        <ReturnModal
+          isOpen={true}
+          onClose={() => setReturnTargetItem(null)}
+          rentalItem={returnTargetItem}
+          onSuccess={(res) => {
+            setActionSuccess(res.message || "Pengembalian unit berhasil diproses.");
+            fetchRentals();
+          }}
+        />
       )}
     </div>
   );

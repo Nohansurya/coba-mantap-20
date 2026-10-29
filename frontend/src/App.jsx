@@ -12,6 +12,7 @@ import AdminPayments from "./pages/AdminPayments";
 import AdminVehicles from "./pages/AdminVehicles";
 import AdminCategories from "./pages/AdminCategories";
 import AdminRentals from "./pages/AdminRentals";
+import AdminReturns from "./pages/AdminReturns";
 
 export default function App() {
   return (
@@ -31,6 +32,7 @@ export default function App() {
 
         {/* Panel Khusus Administrator */}
         <Route path="/admin/rentals" element={<AdminRentals />} />
+        <Route path="/admin/returns" element={<AdminReturns />} />
         <Route path="/admin/payments" element={<AdminPayments />} />
         <Route path="/admin/vehicles" element={<AdminVehicles />} />
         <Route path="/admin/categories" element={<AdminCategories />} />
