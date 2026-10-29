@@ -162,6 +162,9 @@ class RentalController extends Controller
             Vehicle::whereIn('id', $vehicleIds)->update(['status' => 'rented']);
         });
 
+        // Invalidate Server Cache Katalog Kendaraan
+        Cache::increment('vehicles_cache_version');
+
         return response()->json([
             'message' => 'Serah terima armada berhasil. Status pesanan kini aktif.',
             'data' => $rental->fresh(['user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments']),
