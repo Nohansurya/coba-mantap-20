@@ -1,6 +1,29 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
 
 export default function Footer() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+
+  // Footer khusus Administrator: ringkas & profesional
+  if (isAdmin) {
+    return (
+      <footer className="border-t border-slate-800 bg-slate-900 py-4 text-xs text-slate-400">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-teal-400 font-bold">RentalBali</span>
+            <span>&bull;</span>
+            <span>Admin Control Center</span>
+          </div>
+          <p className="text-[11px] text-slate-500 font-mono">
+            Sistem Manajemen Transaksi & Inventaris Armada Rental
+          </p>
+        </div>
+      </footer>
+    );
+  }
+
+  // Footer reguler untuk pelanggan & tamu
   return (
     <footer className="border-t border-slate-200 bg-white text-slate-600">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -59,42 +82,45 @@ export default function Footer() {
           {/* Layanan & Fasilitas */}
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900">
-              Fasilitas Tambahan
+              Keunggulan Layanan
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm">
-              <li className="flex items-center gap-2 text-slate-500">
-                <span>✓</span> Jasa Driver Profesional
+            <ul className="mt-4 space-y-2.5 text-sm text-slate-500">
+              <li className="flex items-center gap-2">
+                <span className="text-emerald-600 font-bold">✓</span>
+                Jadwal Anti-Bentrok Akurat
               </li>
-              <li className="flex items-center gap-2 text-slate-500">
-                <span>✓</span> Car Seat Anak Higienis
+              <li className="flex items-center gap-2">
+                <span className="text-emerald-600 font-bold">✓</span>
+                Unit Bersih, Prima, & Berasuransi
               </li>
-              <li className="flex items-center gap-2 text-slate-500">
-                <span>✓</span> GPS Tracker Akurat
+              <li className="flex items-center gap-2">
+                <span className="text-emerald-600 font-bold">✓</span>
+                Pilihan Lepas Kunci / Driver
               </li>
-              <li className="flex items-center gap-2 text-slate-500">
-                <span>✓</span> Antar-Jemput Bandara & Hotel
+              <li className="flex items-center gap-2">
+                <span className="text-emerald-600 font-bold">✓</span>
+                Serah Terima Fleksibel di Bandara/Hotel
               </li>
             </ul>
           </div>
 
-          {/* Hubungi Kami */}
+          {/* Bantuan & Kontak */}
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900">
-              Kontak Kantor
+              Hubungi Kami
             </h3>
             <div className="mt-4 space-y-2.5 text-sm text-slate-500">
-              <p>📍 Jl. Bypass Ngurah Rai No. 88, Sanur, Denpasar Selatan, Bali</p>
-              <p>📞 +62 812-3456-7890 (Customer Care)</p>
-              <p>✉️ support@rentalbali.com</p>
-              <p className="text-xs text-slate-400">
-                Buka setiap hari: 07:00 – 23:00 WITA
-              </p>
+              <p>📍 Jl. Bypass Ngurah Rai No. 88, Tuban, Kuta, Bali</p>
+              <p>📞 WhatsApp: +62 812-3456-7890</p>
+              <p>✉️ Email: cs@rentalbali.co.id</p>
             </div>
           </div>
         </div>
 
-        <div className="mt-12 border-t border-slate-200 pt-6 text-center text-xs text-slate-400">
-          <p>© {new Date().getFullYear()} Rental Bali — Tugas Besar Pemrograman Internet Kelompok 6. All rights reserved.</p>
+        <div className="mt-12 border-t border-slate-100 pt-8 text-center text-xs text-slate-400">
+          <p>
+            &copy; {new Date().getFullYear()} RentalBali Inc. Hak Cipta Dilindungi Undang-Undang.
+          </p>
         </div>
       </div>
     </footer>

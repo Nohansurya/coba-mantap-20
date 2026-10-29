@@ -1,6 +1,14 @@
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
 
 export default function Home() {
+  const { user } = useAuth();
+
+  // Jika login sebagai Administrator, otomatis arahkan langsung ke dashboard manajemen armada
+  if (user?.role === "admin") {
+    return <Navigate to="/admin/vehicles" replace />;
+  }
+
   return (
     <div className="space-y-16 pb-12">
       {/* Hero Section */}

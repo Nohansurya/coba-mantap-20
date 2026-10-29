@@ -2,8 +2,10 @@ import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import PaymentModal from "../components/PaymentModal";
+import ReturnModal from "../components/ReturnModal";
+import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import api, { extractErrors } from "../services/api";
-import { cancelRental, getRental } from "../services/rentalService";
+import { cancelRental, getRental, handoverRental } from "../services/rentalService";
 import { rupiah } from "../utils/format";
 
 export default function RentalDetail() {
@@ -19,6 +21,17 @@ export default function RentalDetail() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState("dp"); // 'dp' | 'settlement'
   const [modalAmount, setModalAmount] = useState(0);
+
+  // Modal Syarat & Ketentuan Sewa
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
+
+  // Modal Pengembalian Unit Khusus Admin
+  const [returnTargetItem, setReturnTargetItem] = useState(null);
+
+  // State Handover Khusus Admin
+  const [handoverBusy, setHandoverBusy] = useState(false);
+  const [handoverError, setHandoverError] = useState(null);
+  const [handoverSuccess, setHandoverSuccess] = useState(null);
 
   const fetchRental = useCallback(async () => {
     try {
@@ -57,6 +70,29 @@ export default function RentalDetail() {
     }
   };
 
+  // Eksekusi Serah Terima oleh Admin langsung dari halaman detail invoice
+  const handleDirectHandover = async () => {
+    if (
+      !window.confirm(
+        `Konfirmasi serah terima kunci dan armada fisik untuk Invoice #${rental.booking_code}? Status akan berubah menjadi AKTIF.`
+      )
+    ) {
+      return;
+    }
+
+    setHandoverBusy(true);
+    setHandoverError(null);
+    try {
+      await handoverRental(rental.id);
+      setHandoverSuccess("Serah terima armada berhasil dikonfirmasi! Status pesanan kini aktif.");
+      await fetchRental();
+    } catch (err) {
+      setHandoverError(extractErrors(err).message);
+    } finally {
+      setHandoverBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-slate-500">
@@ -71,10 +107,10 @@ export default function RentalDetail() {
       <div className="max-w-2xl mx-auto rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-800 space-y-3">
         <p className="font-semibold text-lg">{error ?? "Invoice tidak ditemukan."}</p>
         <Link
-          to="/rentals"
+          to={user?.role === "admin" ? "/admin/rentals" : "/rentals"}
           className="inline-block rounded-xl bg-teal-800 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-900 transition"
         >
-          ← Kembali ke Riwayat Pesanan
+          ← Kembali ke Daftar Transaksi
         </Link>
       </div>
     );
@@ -93,7 +129,6 @@ export default function RentalDetail() {
   // Verifikasi status Pelunasan
   const settlementPayment = payments.find((p) => p.payment_type === "settlement");
   const isSettlementPending = settlementPayment?.status === "pending";
-  const isSettlementVerified = settlementPayment?.status === "verified";
 
   const totalVerifiedPaid = payments
     .filter((p) => p.status === "verified")
@@ -146,6 +181,13 @@ export default function RentalDetail() {
       completed: "bg-slate-100 text-slate-800 border-slate-300",
       cancelled: "bg-rose-100 text-rose-900 border-rose-300",
     };
+    const labels = {
+      pending: "Menunggu DP",
+      approved: "Siap Serah Terima",
+      active: "Sedang Digunakan",
+      completed: "Selesai",
+      cancelled: "Dibatalkan",
+    };
     return (
       <span
         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wider ${
@@ -153,7 +195,7 @@ export default function RentalDetail() {
         }`}
       >
         <span className="h-1.5 w-1.5 rounded-full bg-current" />
-        {status === "pending" ? "Menunggu DP" : status}
+        {labels[status] ?? status}
       </span>
     );
   };
@@ -162,12 +204,28 @@ export default function RentalDetail() {
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-xs text-slate-500">
-        <Link to="/rentals" className="text-teal-800 hover:underline font-medium">
-          ← Riwayat Pesanan
+        <Link
+          to={user?.role === "admin" ? "/admin/rentals" : "/rentals"}
+          className="text-teal-800 hover:underline font-medium"
+        >
+          ← {user?.role === "admin" ? "Daftar Transaksi Sewa" : "Riwayat Pesanan"}
         </Link>
         <span>/</span>
         <span className="font-mono text-slate-700 font-semibold">{rental.booking_code}</span>
       </div>
+
+      {/* Alert Sukses Handover */}
+      {handoverSuccess && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800 flex items-center justify-between animate-fade-in">
+          <span>✓ {handoverSuccess}</span>
+          <button
+            onClick={() => setHandoverSuccess(null)}
+            className="text-emerald-600 hover:text-emerald-900"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Header Invoice */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm">
@@ -180,7 +238,7 @@ export default function RentalDetail() {
               {renderBadge(rental.status)}
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Dipesan pada{" "}
+              Penyewa: <strong className="text-slate-800">{rental.user?.name}</strong> ({rental.user?.email}) &bull; Dipesan pada{" "}
               {new Date(rental.created_at).toLocaleDateString("id-ID", {
                 day: "numeric",
                 month: "long",
@@ -192,11 +250,21 @@ export default function RentalDetail() {
             </p>
           </div>
 
-          <div className="text-left sm:text-right">
-            <span className="text-xs text-slate-400 block font-medium">Total Tagihan</span>
-            <span className="text-2xl font-black text-teal-800">
-              {rupiah(rental.grand_total)}
-            </span>
+          <div className="flex flex-col sm:items-end gap-2">
+            <div>
+              <span className="text-xs text-slate-400 block font-medium">Total Tagihan</span>
+              <span className="text-2xl font-black text-teal-800">
+                {rupiah(rental.grand_total)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsTermsOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shadow-2xs self-start sm:self-auto"
+            >
+              <span>📜</span>
+              <span>Syarat & Ketentuan Sewa</span>
+            </button>
           </div>
         </div>
 
@@ -280,15 +348,67 @@ export default function RentalDetail() {
                         )}
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right flex flex-col items-end gap-1.5">
                       <span className="font-black text-teal-800 text-base block">
                         {rupiah(item.subtotal)}
                       </span>
-                      <span className="mt-1 inline-block rounded-md bg-white border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600 capitalize">
-                        Status: {item.status}
+                      <span
+                        className={`inline-block rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          item.status === "returned"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : item.status === "active"
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {item.status === "returned"
+                          ? "✓ Selesai Dikembalikan"
+                          : item.status === "active"
+                          ? "🚗 Sedang Digunakan"
+                          : `Status: ${item.status}`}
                       </span>
+
+                      {/* Tombol pengembalian khusus admin jika rental & item active */}
+                      {user?.role === "admin" && rental.status === "active" && item.status === "active" && (
+                        <button
+                          type="button"
+                          onClick={() => setReturnTargetItem({ ...item, rental })}
+                          className="mt-1 px-3 py-1 rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold transition flex items-center gap-1 shadow-xs"
+                        >
+                          <span>🔄</span>
+                          <span>Input Pengembalian</span>
+                        </button>
+                      )}
                     </div>
                   </div>
+
+                  {/* Info Catatan Pengembalian & Denda jika sudah dikembalikan */}
+                  {item.return_record && (
+                    <div className="mt-3 pt-3 border-t border-slate-200/80 bg-slate-50/80 -mx-4 -mb-4 p-4 rounded-b-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-xs">
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <span>🏁</span> Dikembalikan pada: {item.return_record.return_date}
+                        </span>
+                        {item.return_record.damage_notes && (
+                          <p className="text-[11px] text-slate-500 italic">
+                            Catatan kondisi fisik: &ldquo;{item.return_record.damage_notes}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        {Number(item.return_record.fine_amount) > 0 ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold text-xs inline-block">
+                            Denda: {rupiah(item.return_record.fine_amount)}
+                            {item.return_record.late_days > 0 ? ` (Telat ${item.return_record.late_days} hari)` : ""}
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-semibold text-xs inline-block">
+                            ✓ Tepat Waktu (Bebas Denda)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -320,7 +440,11 @@ export default function RentalDetail() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900 uppercase">
-                          {p.payment_type === "dp" ? "Uang Muka (DP)" : "Pelunasan"}
+                          {p.payment_type === "dp"
+                            ? "Uang Muka (DP)"
+                            : p.payment_type === "fine"
+                            ? "Denda Keterlambatan / Kerusakan"
+                            : "Pelunasan"}
                         </span>
                         <span className="text-slate-400">•</span>
                         <span className="capitalize text-slate-600">
@@ -379,6 +503,61 @@ export default function RentalDetail() {
 
         {/* Kolom Kanan: Ringkasan Tagihan & Aksi */}
         <div className="space-y-6">
+          {/* PANEL KHUSUS ADMIN: SERAH TERIMA ARMADA (HANDOVER) */}
+          {user?.role === "admin" && rental.status === "approved" && (
+            <div className="rounded-2xl border-2 border-teal-600 bg-teal-50/80 p-5 shadow-sm space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">🔑</span>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Aksi Admin: Serah Terima Armada
+                  </h3>
+                  <p className="text-[11px] text-teal-800 font-semibold">
+                    DP Telah Diverifikasi & Unit Siap Diserahkan
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Pastikan KTP/SIM penyewa telah diverifikasi dan kondisi fisik awal kendaraan telah dicek bersama pelanggan.
+              </p>
+              {handoverError && (
+                <p className="text-xs text-rose-600 font-bold bg-rose-50 p-2 rounded-lg border border-rose-200">
+                  ⚠️ {handoverError}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={handoverBusy}
+                onClick={handleDirectHandover}
+                className="w-full rounded-xl bg-teal-800 py-3 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {handoverBusy ? (
+                  <>
+                    <span className="animate-spin text-xs">⏳</span>
+                    <span>Memproses Handover...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>🔑 Konfirmasi Serah Terima Unit</span>
+                    <span>✓</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {user?.role === "admin" && rental.status === "active" && (
+            <div className="rounded-2xl border border-blue-200 bg-blue-50/80 p-4 text-center space-y-1">
+              <p className="text-xs font-bold text-blue-900 flex items-center justify-center gap-1.5">
+                <span>🚘</span>
+                <span>Armada Sedang Digunakan (Aktif)</span>
+              </p>
+              <p className="text-[11px] text-blue-700">
+                Penyewa sedang dalam masa sewa. Pengembalian unit dicatat melalui menu Pengembalian Unit.
+              </p>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-4">
             <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
               Ringkasan Pembayaran
@@ -405,7 +584,7 @@ export default function RentalDetail() {
               </div>
             </div>
 
-            {/* Action buttons */}
+            {/* Action buttons Pelanggan */}
             <div className="pt-2 space-y-2.5">
               {canPayDp && (
                 <button
@@ -485,6 +664,25 @@ export default function RentalDetail() {
           fetchRental();
         }}
       />
+
+      {/* Modal Syarat & Ketentuan Sewa */}
+      <TermsAndConditionsModal
+        isOpen={isTermsOpen}
+        onClose={() => setIsTermsOpen(false)}
+        showAcceptButton={false}
+      />
+
+      {/* Modal Pengembalian Unit Khusus Admin */}
+      {returnTargetItem && (
+        <ReturnModal
+          isOpen={true}
+          onClose={() => setReturnTargetItem(null)}
+          rentalItem={returnTargetItem}
+          onSuccess={() => {
+            fetchRental();
+          }}
+        />
+      )}
     </div>
   );
 }

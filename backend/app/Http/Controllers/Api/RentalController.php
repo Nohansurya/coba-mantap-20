@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreRentalRequest;
 use App\Models\Rental;
+use App\Models\Vehicle;
 use App\Services\RentalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RentalController extends Controller
@@ -38,7 +40,7 @@ class RentalController extends Controller
     {
         $rentals = $request->user()
             ->rentals()
-            ->with('items.vehicle', 'items.addons')
+            ->with('items.vehicle', 'items.addons', 'items.returnRecord')
             ->latest('id')
             ->paginate(10);
 
@@ -64,7 +66,7 @@ class RentalController extends Controller
         $this->ensureCanAccess($request, $rental);
 
         return response()->json(
-            $rental->load('user', 'items.vehicle', 'items.addons', 'payments')
+            $rental->load('user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments')
         );
     }
 
@@ -83,7 +85,71 @@ class RentalController extends Controller
 
         $rental->update(['status' => 'cancelled']);
 
-        return response()->json($rental->load('items.vehicle', 'items.addons'));
+        return response()->json($rental->load('items.vehicle', 'items.addons', 'items.returnRecord'));
+    }
+
+    // =========================================================================
+    // KHUSUS OPERASIONAL ADMINISTRATOR
+    // =========================================================================
+
+    /**
+     * GET /api/admin/rentals  (khusus admin)
+     * Menampilkan semua transaksi sewa dengan filter status, pencarian, dan paginasi.
+     */
+    public function adminIndex(Request $request): JsonResponse
+    {
+        $status = $request->query('status');
+        $search = $request->query('q');
+        $perPage = (int) $request->query('per_page', 10);
+
+        $query = Rental::query()
+            ->with(['user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments'])
+            ->latest('id');
+
+        if (! empty($status)) {
+            $query->where('status', $status);
+        }
+
+        if (! empty($search)) {
+            $query->where(function ($q) use ($search) {
+                $q->where('booking_code', 'like', "%{$search}%")
+                  ->orWhereHas('user', function ($uq) use ($search) {
+                      $uq->where('name', 'like', "%{$search}%")
+                         ->orWhere('email', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        return response()->json($query->paginate($perPage));
+    }
+
+    /**
+     * PUT /api/admin/rentals/{rental}/handover  (khusus admin)
+     * Melakukan serah terima armada fisik:
+     * - Status transaksi: 'active'
+     * - Status seluruh item rental: 'active'
+     * - Status fisik kendaraan: 'rented'
+     */
+    public function handover(Rental $rental): JsonResponse
+    {
+        if ($rental->status !== 'approved') {
+            throw ValidationException::withMessages([
+                'status' => 'Hanya pesanan sewa berstatus disetujui (approved) dengan pembayaran DP terverifikasi yang dapat diserahterimakan.',
+            ]);
+        }
+
+        DB::transaction(function () use ($rental) {
+            $rental->update(['status' => 'active']);
+            $rental->items()->update(['status' => 'active']);
+
+            $vehicleIds = $rental->items->pluck('vehicle_id');
+            Vehicle::whereIn('id', $vehicleIds)->update(['status' => 'rented']);
+        });
+
+        return response()->json([
+            'message' => 'Serah terima armada berhasil. Status pesanan kini aktif.',
+            'data' => $rental->fresh(['user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments']),
+        ]);
     }
 
     private function ensureCanAccess(Request $request, Rental $rental): void

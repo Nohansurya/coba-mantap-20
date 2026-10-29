@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RentalController;
+use App\Http\Controllers\Api\ReturnController;
 use App\Http\Controllers\Api\VehicleController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Susunan: publik -> login (auth:sanctum) -> admin (auth:sanctum + admin).
 | Tiap anggota menambah route di blok miliknya supaya merge conflict minim.
+|
 */
 
 // ===== Publik =====
@@ -49,8 +51,22 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update']);
     Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy']);
 
+    // [Anggota 1] CRUD kategori
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::put('/categories/{category}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{category}', [CategoryController::class, 'destroy']);
+
     // [Anggota 2] Verifikasi pembayaran
     Route::get('/payments', [PaymentController::class, 'index']);
     Route::put('/payments/{payment}/verify', [PaymentController::class, 'verify']);
     Route::put('/payments/{payment}/reject', [PaymentController::class, 'reject']);
+
+    // Transaksi sewa & Serah terima armada (Handover)
+    Route::get('/rentals', [RentalController::class, 'adminIndex']);
+    Route::put('/rentals/{rental}/handover', [RentalController::class, 'handover']);
+
+    // Pengembalian armada (Returns) & Perhitungan Denda
+    Route::get('/returns', [ReturnController::class, 'index']);
+    Route::post('/returns/calculate-fine', [ReturnController::class, 'calculatePreview']);
+    Route::post('/returns', [ReturnController::class, 'store']);
 });

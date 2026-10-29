@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['rental_id', 'vehicle_id', 'start_date', 'end_date', 'total_days', 'subtotal', 'status'])]
 class RentalItem extends Model
@@ -32,5 +33,15 @@ class RentalItem extends Model
     public function addons(): HasMany
     {
         return $this->hasMany(RentalAddon::class);
+    }
+
+    public function returnRecord(): HasOne
+    {
+        return $this->hasOne(RentalReturn::class, 'rental_item_id');
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class, 'rental_item_id');
     }
 }

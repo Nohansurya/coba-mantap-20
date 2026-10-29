@@ -28,6 +28,10 @@ export async function submitPayment(formData) {
   return res.data;
 }
 
+// =============================================================================
+// MODUL OPERASIONAL ADMINISTRATOR
+// =============================================================================
+
 // Admin: Ambil daftar antrean pembayaran untuk diverifikasi
 export async function getAdminPayments(status = 'pending', page = 1) {
   const res = await api.get(`/admin/payments?status=${status}&page=${page}`);
@@ -45,5 +49,23 @@ export async function rejectPayment(paymentId, reason) {
   const res = await api.put(`/admin/payments/${paymentId}/reject`, {
     reject_reason: reason,
   });
+  return res.data;
+}
+
+// Admin: Ambil daftar transaksi sewa untuk pemantauan & serah terima
+export async function getAdminRentals(status = '', page = 1, search = '') {
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (page) params.set('page', String(page));
+  if (search) params.set('q', search);
+
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const res = await api.get(`/admin/rentals${query}`);
+  return res.data;
+}
+
+// Admin: Eksekusi Serah Terima Armada (Handover kunci & unit fisik)
+export async function handoverRental(rentalId) {
+  const res = await api.put(`/admin/rentals/${rentalId}/handover`);
   return res.data;
 }

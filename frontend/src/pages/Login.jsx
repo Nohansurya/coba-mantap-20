@@ -19,8 +19,9 @@ export default function Login() {
     setBusy(true);
     setError(null);
     try {
-      await login(form.email, form.password);
-      navigate(location.state?.from ?? "/", { replace: true });
+      const loggedUser = await login(form.email, form.password);
+      const defaultRedirect = loggedUser?.role === "admin" ? "/admin/vehicles" : "/";
+      navigate(location.state?.from ?? defaultRedirect, { replace: true });
     } catch (err) {
       setError(extractErrors(err));
     } finally {
