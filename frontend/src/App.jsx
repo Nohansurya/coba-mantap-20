@@ -9,6 +9,7 @@ import Vehicles from "./pages/Vehicles";
 import Rentals from "./pages/Rentals";
 import RentalDetail from "./pages/RentalDetail";
 import AdminPayments from "./pages/AdminPayments";
+import AdminVehicles from "./pages/AdminVehicles";
 
 export default function App() {
   return (
@@ -26,7 +27,8 @@ export default function App() {
         <Route path="/rentals" element={<Rentals />} />
         <Route path="/rentals/:id" element={<RentalDetail />} />
 
-        {/* Panel Verifikasi Pembayaran (Admin) */}
+        {/* Panel Khusus Administrator */}
+        <Route path="/admin/vehicles" element={<AdminVehicles />} />
         <Route path="/admin/payments" element={<AdminPayments />} />
 
         {/* Autentikasi Pengguna */}

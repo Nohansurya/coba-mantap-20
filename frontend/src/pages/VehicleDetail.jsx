@@ -92,9 +92,16 @@ function VehicleDetailContent({ id }) {
 
   if (!vehicle) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-teal-800 border-t-transparent" />
-        <p className="mt-3 text-xs">Memuat informasi armada...</p>
+      <div className="mx-auto max-w-6xl space-y-8 animate-pulse">
+        <div className="h-4 w-32 rounded bg-slate-200" />
+        <div className="grid gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="aspect-[16/10] w-full rounded-3xl bg-slate-200" />
+            <div className="h-8 w-2/3 rounded-xl bg-slate-200" />
+            <div className="h-4 w-1/3 rounded bg-slate-200" />
+          </div>
+          <div className="lg:col-span-5 h-96 rounded-3xl bg-slate-200" />
+        </div>
       </div>
     );
   }

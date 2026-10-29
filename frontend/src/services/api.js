@@ -1,7 +1,13 @@
-const configuredBaseUrl =
-  import.meta.env.VITE_API_URL || "http://localhost:8000";
+// Konfigurasi Base URL:
+// Di mode development dengan Vite proxy, request relatif (/api) langsung diteruskan ke backend
+// tanpa memicu CORS Preflight (OPTIONS request).
+const rawBaseUrl = import.meta.env.VITE_API_URL || "";
+const configuredBaseUrl = rawBaseUrl.includes("//localhost:")
+  ? rawBaseUrl.replace("//localhost:", "//127.0.0.1:")
+  : rawBaseUrl;
+
 const baseUrl = configuredBaseUrl.replace(/\/+$/, "");
-const apiBaseUrl = baseUrl.endsWith("/api") ? baseUrl : `${baseUrl}/api`;
+const apiBaseUrl = baseUrl ? (baseUrl.endsWith("/api") ? baseUrl : `${baseUrl}/api`) : "/api";
 
 async function request(method, path, body) {
   const headers = { Accept: "application/json" };
@@ -13,7 +19,18 @@ async function request(method, path, body) {
   if (body !== undefined && !isFormData) {
     headers["Content-Type"] = "application/json";
   }
-  if (token) {
+
+  // Route GET publik tidak memerlukan Authorization header.
+  // Menghapus Authorization pada GET publik mengubahnya menjadi "CORS Simple Request",
+  // sehingga browser TIDAK LAGI mengirim request OPTIONS (preflight) yang membebani server dev.
+  const isPublicGet =
+    method === "GET" &&
+    (path.startsWith("/vehicles") ||
+      path.startsWith("/categories") ||
+      path.startsWith("/addons")) &&
+    !path.startsWith("/admin");
+
+  if (token && !isPublicGet) {
     headers.Authorization = `Bearer ${token}`;
   }
 
@@ -44,7 +61,8 @@ const api = {
   storageUrl: (path) => {
     if (!path) return "";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${baseUrl}/storage/${path.replace(/^\/+/, "")}`;
+    const base = baseUrl || "";
+    return `${base}/storage/${path.replace(/^\/+/, "")}`;
   },
 };
 

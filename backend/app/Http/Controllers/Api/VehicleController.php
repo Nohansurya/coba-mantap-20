@@ -128,4 +128,148 @@ class VehicleController extends Controller
 
         return response()->json(['data' => $ranges]);
     }
+
+    // =========================================================================
+    // CRUD ARMADA (KHUSUS ADMIN)
+    // =========================================================================
+
+    /**
+     * GET /api/admin/vehicles  (khusus admin)
+     * Menampilkan semua kendaraan untuk manajemen admin (bisa filter category, status, q, sort)
+     */
+    public function adminIndex(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'category' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in(['available', 'rented', 'maintenance'])],
+            'sort' => ['nullable', Rule::in(['price_asc', 'price_desc', 'name', 'rating', 'newest'])],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $query = Vehicle::query()
+            ->with('category')
+            ->withAvg('reviews as average_rating', 'rating')
+            ->withCount('reviews');
+
+        if (! empty($filters['category'])) {
+            $query->whereHas('category', fn ($q) => $q->where('slug', $filters['category']));
+        }
+
+        if (! empty($filters['q'])) {
+            $query->where(function ($q) use ($filters) {
+                $q->where('name', 'like', '%'.$filters['q'].'%')
+                  ->orWhere('license_plate', 'like', '%'.$filters['q'].'%');
+            });
+        }
+
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        switch ($filters['sort'] ?? 'newest') {
+            case 'price_asc':
+                $query->orderBy('daily_rate');
+                break;
+            case 'price_desc':
+                $query->orderByDesc('daily_rate');
+                break;
+            case 'name':
+                $query->orderBy('name');
+                break;
+            case 'rating':
+                $query->orderByDesc('average_rating');
+                break;
+            case 'newest':
+            default:
+                $query->latest('id');
+                break;
+        }
+
+        $vehicles = $query->paginate($filters['per_page'] ?? 15);
+
+        return response()->json($vehicles);
+    }
+
+    /**
+     * POST /api/admin/vehicles  (khusus admin - tambah kendaraan baru)
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'name' => ['required', 'string', 'max:150'],
+            'license_plate' => ['required', 'string', 'max:20', 'unique:vehicles,license_plate'],
+            'daily_rate' => ['required', 'numeric', 'min:10000'],
+            'status' => ['required', Rule::in(['available', 'rented', 'maintenance'])],
+            'image_url' => ['required', 'string', 'url', 'max:255'],
+        ], [
+            'category_id.required' => 'Kategori kendaraan wajib dipilih.',
+            'category_id.exists' => 'Kategori yang dipilih tidak valid.',
+            'name.required' => 'Nama kendaraan wajib diisi.',
+            'license_plate.required' => 'Nomor plat kendaraan wajib diisi.',
+            'license_plate.unique' => 'Nomor plat kendaraan ini sudah terdaftar.',
+            'daily_rate.required' => 'Tarif sewa per hari wajib diisi.',
+            'daily_rate.min' => 'Tarif sewa minimal Rp 10.000 per hari.',
+            'image_url.required' => 'URL gambar armada wajib diisi.',
+            'image_url.url' => 'Format URL gambar tidak valid (harus berupa tautan http:// atau https://).',
+            'image_url.max' => 'Tautan URL gambar maksimal 255 karakter.',
+        ]);
+
+        $vehicle = Vehicle::create($validated);
+
+        return response()->json($vehicle->load('category'), 201);
+    }
+
+    /**
+     * PUT /api/admin/vehicles/{vehicle}  (khusus admin - update data kendaraan / ganti foto)
+     */
+    public function update(Request $request, Vehicle $vehicle): JsonResponse
+    {
+        $validated = $request->validate([
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
+            'name' => ['required', 'string', 'max:150'],
+            'license_plate' => ['required', 'string', 'max:20', Rule::unique('vehicles', 'license_plate')->ignore($vehicle->id)],
+            'daily_rate' => ['required', 'numeric', 'min:10000'],
+            'status' => ['required', Rule::in(['available', 'rented', 'maintenance'])],
+            'image_url' => ['required', 'string', 'url', 'max:255'],
+        ], [
+            'category_id.required' => 'Kategori kendaraan wajib dipilih.',
+            'category_id.exists' => 'Kategori yang dipilih tidak valid.',
+            'name.required' => 'Nama kendaraan wajib diisi.',
+            'license_plate.required' => 'Nomor plat kendaraan wajib diisi.',
+            'license_plate.unique' => 'Nomor plat kendaraan ini sudah digunakan unit lain.',
+            'daily_rate.required' => 'Tarif sewa per hari wajib diisi.',
+            'daily_rate.min' => 'Tarif sewa minimal Rp 10.000 per hari.',
+            'image_url.required' => 'URL gambar armada wajib diisi.',
+            'image_url.url' => 'Format URL gambar tidak valid (harus berupa tautan http:// atau https://).',
+            'image_url.max' => 'Tautan URL gambar maksimal 255 karakter.',
+        ]);
+
+        $vehicle->update($validated);
+
+        return response()->json($vehicle->fresh()->load('category'));
+    }
+
+    /**
+     * DELETE /api/admin/vehicles/{vehicle}  (khusus admin - hapus kendaraan)
+     */
+    public function destroy(Vehicle $vehicle): JsonResponse
+    {
+        $hasActiveRentals = $vehicle->rentalItems()
+            ->whereIn('status', ['pending', 'active'])
+            ->exists();
+
+        if ($hasActiveRentals) {
+            return response()->json([
+                'message' => 'Kendaraan tidak dapat dihapus karena masih terkait dengan transaksi sewa yang sedang aktif. Anda dapat mengubah statusnya menjadi "Perawatan" (maintenance) sebagai gantinya.',
+            ], 422);
+        }
+
+        $vehicle->delete();
+
+        return response()->json([
+            'message' => 'Kendaraan berhasil dihapus.',
+        ]);
+    }
 }

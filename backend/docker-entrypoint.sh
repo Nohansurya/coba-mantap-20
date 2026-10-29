@@ -19,5 +19,18 @@ if ! grep -q "APP_KEY=base64:" /var/www/html/.env 2>/dev/null; then
     php artisan key:generate --force || true
 fi
 
+# Konfigurasi OPcache untuk PHP CLI agar file bytecode disimpan di RAM container
+# Menghindari pembacaan disk berulang dari host Windows WSL2 bind mount
+cat << 'EOF' > /usr/local/etc/php/conf.d/docker-php-ext-opcache.ini
+zend_extension=opcache
+opcache.enable=1
+opcache.enable_cli=1
+opcache.memory_consumption=128
+opcache.interned_strings_buffer=16
+opcache.max_accelerated_files=10000
+opcache.revalidate_freq=0
+opcache.validate_timestamps=1
+EOF
+
 # Jalankan command utama
 exec "$@"
