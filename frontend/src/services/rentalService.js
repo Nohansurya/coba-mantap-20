@@ -64,8 +64,9 @@ export async function getAdminRentals(status = '', page = 1, search = '') {
   return res.data;
 }
 
-// Admin: Eksekusi Serah Terima Armada (Handover kunci & unit fisik)
-export async function handoverRental(rentalId) {
-  const res = await api.put(`/admin/rentals/${rentalId}/handover`);
+// Admin: Eksekusi Serah Terima Armada (Handover kunci & unit fisik).
+// items: [{ rental_item_id, checklist }] untuk SEMUA unit (lihat utils/handoverChecklist.toPayload)
+export async function handoverRental(rentalId, items) {
+  const res = await api.put(`/admin/rentals/${rentalId}/handover`, { items });
   return res.data;
 }

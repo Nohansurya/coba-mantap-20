@@ -2,7 +2,9 @@ import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { extractErrors } from "../services/api";
-import { getAdminRentals, handoverRental } from "../services/rentalService";
+import { getAdminRentals } from "../services/rentalService";
+import HandoverChecklistSummary from "../components/HandoverChecklistSummary";
+import HandoverModal from "../components/HandoverModal";
 import ReturnModal from "../components/ReturnModal";
 import { rupiah } from "../utils/format";
 
@@ -20,13 +22,6 @@ export default function AdminRentals() {
 
   // Modal Handover
   const [handoverTarget, setHandoverTarget] = useState(null);
-  const [handoverChecklist, setHandoverChecklist] = useState({
-    identityVerified: false,
-    inspectionDone: false,
-    keysDelivered: false,
-  });
-  const [handoverBusy, setHandoverBusy] = useState(false);
-  const [handoverError, setHandoverError] = useState(null);
 
   // Modal Return Unit
   const [returnTargetItem, setReturnTargetItem] = useState(null);
@@ -67,42 +62,6 @@ export default function AdminRentals() {
       return () => clearTimeout(timer);
     }
   }, [actionSuccess]);
-
-  // Buka modal serah terima
-  const handleOpenHandover = (rental) => {
-    setHandoverTarget(rental);
-    setHandoverChecklist({
-      identityVerified: false,
-      inspectionDone: false,
-      keysDelivered: false,
-    });
-    setHandoverError(null);
-  };
-
-  // Eksekusi serah terima armada
-  const handleConfirmHandover = async () => {
-    if (!handoverTarget) return;
-    setHandoverBusy(true);
-    setHandoverError(null);
-
-    try {
-      await handoverRental(handoverTarget.id);
-      setActionSuccess(
-        `Serah terima invoice #${handoverTarget.booking_code} berhasil! Armada kini aktif di jalan.`
-      );
-      setHandoverTarget(null);
-      await fetchRentals();
-    } catch (err) {
-      setHandoverError(extractErrors(err).message);
-    } finally {
-      setHandoverBusy(false);
-    }
-  };
-
-  const isChecklistComplete =
-    handoverChecklist.identityVerified &&
-    handoverChecklist.inspectionDone &&
-    handoverChecklist.keysDelivered;
 
   if (authLoading) {
     return (
@@ -410,6 +369,17 @@ export default function AdminRentals() {
                             </span>
                           )}
                         </div>
+
+                        {item.handover_checklist && (
+                          <details className="text-[11px]">
+                            <summary className="cursor-pointer font-semibold text-slate-600 hover:text-teal-800">
+                              Checklist serah terima
+                            </summary>
+                            <div className="mt-2">
+                              <HandoverChecklistSummary item={item} />
+                            </div>
+                          </details>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -451,7 +421,7 @@ export default function AdminRentals() {
                     {rental.status === "approved" && (
                       <button
                         type="button"
-                        onClick={() => handleOpenHandover(rental)}
+                        onClick={() => setHandoverTarget(rental)}
                         className="px-4 py-2 rounded-xl bg-teal-800 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition flex items-center gap-1.5"
                       >
                         <span>🔑</span>
@@ -491,156 +461,19 @@ export default function AdminRentals() {
         </div>
       )}
 
-      {/* MODAL: Konfirmasi Serah Terima Armada (Handover) */}
+      {/* MODAL: Serah Terima Armada + checklist per unit */}
       {handoverTarget && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-scale-up space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-50 text-teal-800 text-xl font-bold">
-                  🔑
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Konfirmasi Serah Terima Armada
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Invoice #{handoverTarget.booking_code}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHandoverTarget(null)}
-                disabled={handoverBusy}
-                className="text-slate-400 hover:text-slate-600 p-1 text-base transition"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Error jika ada */}
-            {handoverError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
-                ⚠️ {handoverError}
-              </div>
-            )}
-
-            {/* Info Penyewa & Armada */}
-            <div className="rounded-2xl bg-slate-50 p-4 border border-slate-200/80 space-y-2 text-xs">
-              <div className="flex justify-between text-slate-700">
-                <span>Nama Penyewa:</span>
-                <span className="font-bold text-slate-900">
-                  {handoverTarget.user?.name}
-                </span>
-              </div>
-              <div className="flex justify-between text-slate-700">
-                <span>Unit Armada:</span>
-                <span className="font-bold text-teal-800">
-                  {handoverTarget.items?.map((i) => i.vehicle?.name).join(", ")}
-                </span>
-              </div>
-              <div className="flex justify-between text-slate-700">
-                <span>Total Nilai Sewa:</span>
-                <span className="font-black text-slate-900">
-                  {rupiah(handoverTarget.grand_total)}
-                </span>
-              </div>
-            </div>
-
-            {/* Checklist Standar Operasional Prosedur (SOP) Serah Terima */}
-            <div className="space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Checklist Verifikasi Fisik (Wajib Centang Seluruhnya):
-              </p>
-
-              <label className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 transition cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={handoverChecklist.identityVerified}
-                  onChange={(e) =>
-                    setHandoverChecklist({
-                      ...handoverChecklist,
-                      identityVerified: e.target.checked,
-                    })
-                  }
-                  className="mt-0.5 h-4 w-4 rounded text-teal-800 focus:ring-teal-700 cursor-pointer"
-                />
-                <span className="text-xs text-slate-700 leading-relaxed font-medium">
-                  <strong>Verifikasi Identitas Asli:</strong> KTP fisik asli & SIM yang sah dari penyewa ({handoverTarget.user?.name}) telah diperiksa dan sesuai.
-                </span>
-              </label>
-
-              <label className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 transition cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={handoverChecklist.inspectionDone}
-                  onChange={(e) =>
-                    setHandoverChecklist({
-                      ...handoverChecklist,
-                      inspectionDone: e.target.checked,
-                    })
-                  }
-                  className="mt-0.5 h-4 w-4 rounded text-teal-800 focus:ring-teal-700 cursor-pointer"
-                />
-                <span className="text-xs text-slate-700 leading-relaxed font-medium">
-                  <strong>Inspeksi Kondisi Fisik Bersama:</strong> Odometer, meteran BBM, dan kondisi fisik kendaraan telah dicek serta didokumentasikan bersama pelanggan.
-                </span>
-              </label>
-
-              <label className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 transition cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={handoverChecklist.keysDelivered}
-                  onChange={(e) =>
-                    setHandoverChecklist({
-                      ...handoverChecklist,
-                      keysDelivered: e.target.checked,
-                    })
-                  }
-                  className="mt-0.5 h-4 w-4 rounded text-teal-800 focus:ring-teal-700 cursor-pointer"
-                />
-                <span className="text-xs text-slate-700 leading-relaxed font-medium">
-                  <strong>Serah Terima Kunci & Dokumen:</strong> Kunci kontak fisik dan STNK asli telah diserahkan kepada penyewa.
-                </span>
-              </label>
-            </div>
-
-            <p className="text-[11px] text-slate-500 italic">
-              *Tindakan ini akan mengubah status transaksi menjadi <strong>ACTIVE</strong> dan status unit kendaraan menjadi <strong>RENTED</strong>.
-            </p>
-
-            {/* Tombol Aksi Modal */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setHandoverTarget(null)}
-                disabled={handoverBusy}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={!isChecklistComplete || handoverBusy}
-                onClick={handleConfirmHandover}
-                className="px-5 py-2.5 rounded-xl bg-teal-800 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-              >
-                {handoverBusy ? (
-                  <>
-                    <span className="animate-spin text-xs">⏳</span>
-                    <span>Menyimpan Serah Terima...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Konfirmasi Serah Terima Unit</span>
-                    <span>✓</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+        <HandoverModal
+          key={handoverTarget.id}
+          rental={handoverTarget}
+          onClose={() => setHandoverTarget(null)}
+          onSuccess={() => {
+            setActionSuccess(
+              `Serah terima invoice #${handoverTarget.booking_code} berhasil! Armada kini aktif di jalan.`
+            );
+            fetchRentals();
+          }}
+        />
       )}
 
       {/* MODAL: Pengembalian Unit Armada & Hitung Denda */}
