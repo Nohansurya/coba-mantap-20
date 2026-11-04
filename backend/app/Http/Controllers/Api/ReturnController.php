@@ -7,6 +7,7 @@ use App\Models\Payment;
 use App\Models\RentalItem;
 use App\Models\RentalReturn;
 use App\Models\Vehicle;
+use App\Support\VehicleCache;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -209,7 +210,7 @@ class ReturnController extends Controller
         // Invalidate Server-Side Caches
         Cache::forget('returns:stats');
         Cache::forget("vehicle:detail:{$rentalItem->vehicle_id}");
-        Cache::increment('vehicles_cache_version');
+        VehicleCache::bump();
 
         return response()->json([
             'message' => 'Pengembalian unit kendaraan berhasil diproses' . ($result['is_rental_completed'] ? ' dan seluruh pesanan sewa telah selesai (completed).' : '. Masih terdapat sisa unit yang aktif.'),

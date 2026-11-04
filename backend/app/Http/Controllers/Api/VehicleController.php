@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\VehicleResource;
 use App\Models\Vehicle;
+use App\Support\VehicleCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -190,7 +191,7 @@ class VehicleController extends Controller
         $vehicle = Vehicle::create($validated);
 
         // Invalidate Server Cache Katalog & Kategori
-        Cache::increment('vehicles_cache_version');
+        VehicleCache::bump();
         Cache::forget('categories:all');
 
         return response()->json($vehicle->load('category'), 201);
@@ -224,7 +225,7 @@ class VehicleController extends Controller
         $vehicle->update($validated);
 
         // Invalidate Server Cache Katalog & Kategori
-        Cache::increment('vehicles_cache_version');
+        VehicleCache::bump();
         Cache::forget('categories:all');
 
         return response()->json($vehicle->fresh()->load('category'));
@@ -248,7 +249,7 @@ class VehicleController extends Controller
         $vehicle->delete();
 
         // Invalidate Server Cache Katalog & Kategori
-        Cache::increment('vehicles_cache_version');
+        VehicleCache::bump();
         Cache::forget('categories:all');
 
         return response()->json([
