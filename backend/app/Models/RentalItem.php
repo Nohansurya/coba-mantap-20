@@ -8,7 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['rental_id', 'vehicle_id', 'start_date', 'end_date', 'total_days', 'subtotal', 'status'])]
+#[Fillable([
+    'rental_id', 'vehicle_id', 'start_date', 'end_date', 'total_days', 'subtotal', 'status',
+    'handed_over_at', 'handed_over_by', 'handover_checklist',
+])]
 class RentalItem extends Model
 {
     protected function casts(): array
@@ -17,6 +20,8 @@ class RentalItem extends Model
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
             'subtotal' => 'decimal:2',
+            'handed_over_at' => 'datetime',
+            'handover_checklist' => 'array',
         ];
     }
 
@@ -28,6 +33,11 @@ class RentalItem extends Model
     public function vehicle(): BelongsTo
     {
         return $this->belongsTo(Vehicle::class);
+    }
+
+    public function handedOverBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'handed_over_by');
     }
 
     public function addons(): HasMany

@@ -138,6 +138,15 @@ class RentalSeeder extends Seeder
             'total_days' => 3,
             'subtotal' => 1350000, // 300k * 3 + driver 450k
             'status' => 'active',
+            'handed_over_at' => $now->copy()->subDays(1),
+            'handed_over_by' => 1,
+            'handover_checklist' => json_encode([
+                'fuel_level' => 'full',
+                'body_condition' => 'baik',
+                'accessories_complete' => true,
+                'documents_complete' => true,
+                'notes' => null,
+            ]),
             'created_at' => $now->copy()->subDays(1),
             'updated_at' => $now->copy()->subDays(1),
         ]);
@@ -150,6 +159,15 @@ class RentalSeeder extends Seeder
             'total_days' => 3,
             'subtotal' => 2250000,
             'status' => 'active',
+            'handed_over_at' => $now->copy()->subDays(1),
+            'handed_over_by' => 1,
+            'handover_checklist' => json_encode([
+                'fuel_level' => 'full',
+                'body_condition' => 'baik',
+                'accessories_complete' => true,
+                'documents_complete' => true,
+                'notes' => null,
+            ]),
             'created_at' => $now->copy()->subDays(1),
             'updated_at' => $now->copy()->subDays(1),
         ]);
