@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\HandoverRentalRequest;
 use App\Http\Requests\StoreRentalRequest;
 use App\Models\Rental;
 use App\Models\Vehicle;
 use App\Services\RentalService;
+use App\Support\VehicleCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -141,29 +143,54 @@ class RentalController extends Controller
 
     /**
      * PUT /api/admin/rentals/{rental}/handover  (khusus admin)
-     * Melakukan serah terima armada fisik:
+     * Serah terima armada fisik dengan checklist per unit:
      * - Status transaksi: 'active'
-     * - Status seluruh item rental: 'active'
+     * - Status tiap item rental: 'active' + checklist serah terima tersimpan
      * - Status fisik kendaraan: 'rented'
+     * Checklist wajib dikirim untuk SEMUA unit pada pesanan tersebut.
      */
-    public function handover(Rental $rental): JsonResponse
+    public function handover(HandoverRentalRequest $request, Rental $rental): JsonResponse
     {
-        if ($rental->status !== 'approved') {
-            throw ValidationException::withMessages([
-                'status' => 'Hanya pesanan sewa berstatus disetujui (approved) dengan pembayaran DP terverifikasi yang dapat diserahterimakan.',
-            ]);
-        }
+        $data = $request->validated();
 
-        DB::transaction(function () use ($rental) {
-            $rental->update(['status' => 'active']);
-            $rental->items()->update(['status' => 'active']);
+        DB::transaction(function () use ($request, $rental, $data) {
+            // Kunci baris agar dua admin tidak menyerahkan pesanan yang sama bersamaan.
+            $locked = Rental::lockForUpdate()->findOrFail($rental->id);
 
-            $vehicleIds = $rental->items->pluck('vehicle_id');
-            Vehicle::whereIn('id', $vehicleIds)->update(['status' => 'rented']);
+            if ($locked->status !== 'approved') {
+                throw ValidationException::withMessages([
+                    'status' => 'Hanya pesanan sewa berstatus disetujui (approved) dengan pembayaran DP terverifikasi yang dapat diserahterimakan.',
+                ]);
+            }
+
+            $items = $locked->items()->get()->keyBy('id');
+
+            $dikirim = collect($data['items'])
+                ->pluck('rental_item_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $seharusnya = $items->keys()->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+            if ($dikirim !== $seharusnya) {
+                throw ValidationException::withMessages([
+                    'items' => 'Checklist serah terima harus diisi untuk semua unit pada pesanan ini.',
+                ]);
+            }
+
+            foreach ($data['items'] as $row) {
+                $items[(int) $row['rental_item_id']]->update([
+                    'status' => 'active',
+                    'handed_over_at' => now(),
+                    'handed_over_by' => $request->user()->id,
+                    'handover_checklist' => $row['checklist'],
+                ]);
+            }
+
+            $locked->update(['status' => 'active']);
+
+            Vehicle::whereIn('id', $items->pluck('vehicle_id'))->update(['status' => 'rented']);
         });
 
         // Invalidate Server Cache Katalog Kendaraan
-        Cache::increment('vehicles_cache_version');
+        VehicleCache::bump();
 
         return response()->json([
             'message' => 'Serah terima armada berhasil. Status pesanan kini aktif.',

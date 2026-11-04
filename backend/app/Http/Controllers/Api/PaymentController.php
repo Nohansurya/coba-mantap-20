@@ -83,6 +83,13 @@ class PaymentController extends Controller
             $payment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             $this->ensurePending($payment);
 
+            // Invoice bisa dibatalkan customer saat DP masih menunggu verifikasi.
+            // Memverifikasi pembayarannya akan mencatat uang masuk untuk invoice yang sudah batal.
+            $rental = Rental::whereKey($payment->rental_id)->lockForUpdate()->firstOrFail();
+            if ($rental->status === 'cancelled') {
+                $this->fail('status', 'Invoice sudah dibatalkan. Tolak pembayaran ini, jangan diverifikasi.');
+            }
+
             $payment->update([
                 'status' => 'verified',
                 'verified_by' => $request->user()->id,
