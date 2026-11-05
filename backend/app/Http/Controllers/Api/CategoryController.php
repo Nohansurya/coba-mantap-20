@@ -37,7 +37,8 @@ class CategoryController extends Controller
                 'cache_source' => $isCached ? 'server_cache' : 'database_query',
                 'ttl' => '24 hours',
             ],
-        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS');
+        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS')
+          ->header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     }
 
     /**

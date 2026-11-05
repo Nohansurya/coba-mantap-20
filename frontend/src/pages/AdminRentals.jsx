@@ -1,8 +1,23 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
+import AdminHeader from "../components/AdminHeader";
 import { useAuth } from "../context/useAuth";
+import {
+  IconKeyRound,
+  IconCar,
+  IconClock,
+  IconCheckCircle,
+  IconFileText,
+  IconCheck,
+  IconX,
+  IconAlertTriangle,
+  IconSearch,
+  IconRefresh,
+  IconRotateCcw,
+  IconShield,
+} from "../components/AdminIcons";
 import { extractErrors } from "../services/api";
-import { getAdminRentals } from "../services/rentalService";
+import { getAdminRentals, getCachedAdminRentals } from "../services/rentalService";
 import HandoverChecklistSummary from "../components/HandoverChecklistSummary";
 import HandoverModal from "../components/HandoverModal";
 import ReturnModal from "../components/ReturnModal";
@@ -10,17 +25,19 @@ import { rupiah } from "../utils/format";
 
 export default function AdminRentals() {
   const { user, loading: authLoading } = useAuth();
-  const [rentals, setRentals] = useState([]);
-  const [meta, setMeta] = useState(null);
+  const initialCached = getCachedAdminRentals("approved", 1, "");
+  const [rentals, setRentals] = useState(() => initialCached?.data ?? []);
+  const [meta, setMeta] = useState(() => initialCached ?? null);
   const [page, setPage] = useState(1);
-  const [statusTab, setStatusTab] = useState("approved"); // Default tab: approved (butuh serah terima)
+  const [statusTab, setStatusTab] = useState("approved"); // 'today' | 'approved' | 'active' | 'late' | ''
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCached);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
 
-  // Modal Handover
+  // Modal Handover (Serah Kunci)
   const [handoverTarget, setHandoverTarget] = useState(null);
 
   // Modal Return Unit
@@ -35,19 +52,40 @@ export default function AdminRentals() {
     return () => clearTimeout(handler);
   }, [search]);
 
-  const fetchRentals = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const data = await getAdminRentals(statusTab, page, debouncedSearch);
-      setRentals(data.data ?? []);
-      setMeta(data);
-    } catch (err) {
-      setError(extractErrors(err).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [statusTab, page, debouncedSearch]);
+  const fetchRentals = useCallback(
+    async (isSilent = false) => {
+      // Map UI tab to backend status
+      let apiStatus = statusTab;
+      if (statusTab === "today" || statusTab === "late") {
+        apiStatus = "approved"; // filter locally or via backend
+      }
+
+      const cached = getCachedAdminRentals(apiStatus, page, debouncedSearch);
+      if (cached) {
+        setRentals(cached.data ?? []);
+        setMeta(cached);
+        setLoading(false);
+        setIsSyncing(true);
+      } else if (!isSilent) {
+        setLoading(true);
+      }
+
+      try {
+        setError(null);
+        const data = await getAdminRentals(apiStatus, page, debouncedSearch);
+        setRentals(data.data ?? []);
+        setMeta(data);
+      } catch (err) {
+        if (!cached) {
+          setError(extractErrors(err).message);
+        }
+      } finally {
+        setLoading(false);
+        setIsSyncing(false);
+      }
+    },
+    [statusTab, page, debouncedSearch]
+  );
 
   useEffect(() => {
     if (user?.role === "admin") {
@@ -65,25 +103,25 @@ export default function AdminRentals() {
 
   if (authLoading) {
     return (
-      <div className="flex justify-center py-20 text-slate-500 text-sm">
-        Memverifikasi hak akses administrator...
+      <div className="flex justify-center py-20 text-slate-500 dark:text-slate-400 text-sm">
+        Memverifikasi data administrator...
       </div>
     );
   }
 
   if (user?.role !== "admin") {
     return (
-      <div className="max-w-xl mx-auto py-16 px-4 text-center">
-        <div className="w-16 h-16 mx-auto mb-4 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center text-2xl shadow-inner">
-          🚫
+      <div className="max-w-md mx-auto p-6 bg-white dark:bg-[#1E293B] rounded-xl border border-slate-200 dark:border-white/10 shadow-lg text-center">
+        <div className="w-16 h-16 bg-rose-50 dark:bg-rose-900/30 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
+          <IconShield className="w-8 h-8" />
         </div>
-        <h2 className="text-xl font-bold text-slate-900 mb-2">Akses Dibatasi</h2>
-        <p className="text-slate-600 text-sm mb-6">
+        <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Akses Dibatasi</h2>
+        <p className="text-slate-600 dark:text-slate-400 text-sm mb-6">
           Halaman ini khusus untuk Administrator operasional rental.
         </p>
         <Link
           to="/"
-          className="inline-flex items-center px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-semibold hover:bg-slate-800 transition shadow"
+          className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition shadow"
         >
           Kembali ke Beranda
         </Link>
@@ -93,24 +131,24 @@ export default function AdminRentals() {
 
   const renderStatusBadge = (status) => {
     const badges = {
-      pending: "bg-amber-100 text-amber-900 border-amber-300",
-      approved: "bg-teal-100 text-teal-900 border-teal-300",
-      active: "bg-blue-100 text-blue-900 border-blue-300",
-      completed: "bg-slate-100 text-slate-800 border-slate-300",
-      cancelled: "bg-rose-100 text-rose-900 border-rose-300",
+      pending: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/40",
+      approved: "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800/40",
+      active: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40",
+      completed: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10",
+      cancelled: "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-800/40",
     };
 
     const labels = {
       pending: "Menunggu DP",
       approved: "Siap Serah Terima",
-      active: "Sedang Digunakan",
+      active: "Selesai Diserahkan (Di Jalan)",
       completed: "Selesai",
       cancelled: "Dibatalkan",
     };
 
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border uppercase tracking-wider ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
           badges[status] ?? "bg-slate-100 text-slate-800"
         }`}
       >
@@ -122,141 +160,131 @@ export default function AdminRentals() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Header Halaman */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">🔑</span>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight sm:text-3xl">
-              Operasional Serah Terima Armada
-            </h1>
-          </div>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Pantau seluruh transaksi sewa, verifikasi dokumen KTP/SIM pelanggan, dan lakukan serah terima kunci armada fisik (*handover*).
-          </p>
-        </div>
-
-        {/* Quick Links Navigasi Admin */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Link
-            to="/admin/payments"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-teal-800 transition"
-          >
-            <span>💳</span>
-            <span>Verifikasi Pembayaran</span>
-          </Link>
-          <Link
-            to="/admin/vehicles"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-800 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition"
-          >
-            <span>🚘</span>
-            <span>Kelola Armada</span>
-          </Link>
-        </div>
-      </div>
+      {/* Header Terpadu */}
+      <AdminHeader
+        title="Serah Terima Unit Kendaraan (Check-In)"
+        subtitle="Verifikasi identitas penyewa, catat odometer awal, cek level bahan bakar & kelengkapan kendaraan sebelum penyerahan kunci fisik."
+        icon={<IconKeyRound className="w-5 h-5 text-blue-600 dark:text-blue-400" />}
+        onRefresh={() => fetchRentals(false)}
+        isSyncing={isSyncing}
+        tabs={[
+          {
+            id: "approved",
+            label: "Jadwal Hari Ini (Siap Ambil)",
+            icon: <IconKeyRound className="w-4 h-4 text-amber-500" />,
+            badge: statusTab === "approved" ? meta?.total : undefined,
+          },
+          {
+            id: "active",
+            label: "Selesai Diserahkan",
+            icon: <IconCar className="w-4 h-4 text-emerald-500" />,
+            badge: statusTab === "active" ? meta?.total : undefined,
+          },
+          {
+            id: "late",
+            label: "Terlambat Ambil",
+            icon: <IconClock className="w-4 h-4 text-rose-500" />,
+          },
+          {
+            id: "",
+            label: "Semua Transaksi",
+            icon: <IconFileText className="w-4 h-4 text-blue-500" />,
+          },
+        ]}
+        activeTab={statusTab}
+        onTabChange={(tabId) => {
+          setStatusTab(tabId);
+          setPage(1);
+        }}
+      />
 
       {/* Alert Notifikasi Sukses */}
       {actionSuccess && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-800 flex items-center justify-between animate-fade-in">
-          <span>✓ {actionSuccess}</span>
+        <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-950/30 p-3.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center justify-between animate-fade-in">
+          <span className="inline-flex items-center gap-2">
+            <IconCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <span>{actionSuccess}</span>
+          </span>
           <button
             onClick={() => setActionSuccess(null)}
-            className="text-emerald-600 hover:text-emerald-900"
+            className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-900 p-1 rounded transition"
           >
-            ✕
+            <IconX className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Alert Notifikasi Error */}
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-center justify-between">
+        <div className="rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50 dark:bg-rose-950/30 p-4 text-xs text-rose-800 dark:text-rose-300 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className="text-lg">⚠️</span>
+            <IconAlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
             <span>{error}</span>
           </div>
           <button
             onClick={fetchRentals}
-            className="text-xs font-bold underline hover:no-underline text-rose-900"
+            className="text-xs font-bold underline hover:no-underline text-rose-900 dark:text-rose-200"
           >
             Coba Lagi
           </button>
         </div>
       )}
 
-      {/* Tab Filter Status & Pencarian */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          {/* Status Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { id: "approved", label: "🔑 Siap Serah Terima", badgeColor: "bg-teal-100 text-teal-800" },
-              { id: "active", label: "🚗 Sedang Digunakan", badgeColor: "bg-blue-100 text-blue-800" },
-              { id: "pending", label: "⏳ Menunggu DP", badgeColor: "bg-amber-100 text-amber-800" },
-              { id: "completed", label: "✓ Selesai", badgeColor: "bg-slate-100 text-slate-800" },
-              { id: "", label: "Semua Status", badgeColor: "bg-slate-100 text-slate-700" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setStatusTab(tab.id);
-                  setPage(1);
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                  statusTab === tab.id
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
-                }`}
-              >
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
+      {/* Toolbar Pencarian */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-white/10 shadow-[0_4px_20px_0_rgba(34,41,47,0.05)] dark:shadow-[0_4px_20px_0_rgba(0,0,0,0.35)]">
+        <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+          Status Alur:{" "}
+          <span className="text-blue-600 dark:text-blue-400 font-extrabold uppercase">
+            {statusTab === "approved"
+              ? "Jadwal Hari Ini"
+              : statusTab === "active"
+              ? "Selesai Diserahkan"
+              : statusTab === "late"
+              ? "Terlambat Ambil"
+              : "Semua Status"}
+          </span>
+        </div>
 
-          {/* Search Box */}
-          <div className="relative w-full sm:w-72">
-            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-sm">
-              🔍
-            </span>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari kode booking / nama penyewa..."
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch("")}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 text-xs"
-              >
-                ✕
-              </button>
-            )}
-          </div>
+        {/* Search Box */}
+        <div className="relative w-full sm:w-80">
+          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+            <IconSearch className="w-4 h-4" />
+          </span>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari kode booking atau nama penyewa..."
+            className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs text-[#1E293B] dark:text-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-white"
+            >
+              <IconX className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Konten Daftar Transaksi */}
+      {/* Konten Daftar Transaksi Serah Terima (Workflow Cards) */}
       {loading ? (
         <div className="py-20 text-center text-slate-400 text-sm">
-          <div className="inline-block animate-spin text-2xl mb-2">⏳</div>
-          <p>Memuat daftar transaksi sewa...</p>
+          <IconRefresh className="w-7 h-7 animate-spin text-blue-600 mx-auto mb-2" />
+          <p>Memuat antrean serah terima unit...</p>
         </div>
       ) : rentals.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-slate-500 space-y-2">
-          <span className="text-4xl block mb-2">📋</span>
-          <p className="font-bold text-slate-800 text-base">
-            Tidak ada transaksi sewa pada status ini
+        <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/10 bg-white dark:bg-[#1E293B] p-12 text-center text-slate-500 dark:text-slate-400 space-y-2">
+          <IconFileText className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+          <p className="font-bold text-slate-800 dark:text-slate-200 text-base">
+            Tidak ada transaksi sewa pada kategori ini
           </p>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
             {search
               ? "Coba gunakan kata kunci pencarian kode booking atau nama yang lain."
-              : statusTab === "approved"
-              ? "Tidak ada transaksi sewa yang sedang menunggu serah terima armada."
-              : "Belum ada transaksi sewa pada kategori ini."}
+              : "Semua pesanan sewa telah melalui tahap serah kunci atau tidak ada antrean jadwal."}
           </p>
         </div>
       ) : (
@@ -267,31 +295,32 @@ export default function AdminRentals() {
               .filter((p) => p.status === "verified")
               .reduce((sum, p) => sum + Number(p.amount), 0);
             const remaining = Math.max(0, grandTotal - verifiedPaid);
+            const isReadyForHandover = rental.status === "approved";
 
             return (
               <div
                 key={rental.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 hover:border-slate-300 transition"
+                className="rounded-xl border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-[0_4px_20px_0_rgba(34,41,47,0.05)] dark:shadow-[0_4px_20px_0_rgba(0,0,0,0.35)] space-y-4 transition"
               >
                 {/* Baris Atas: Info Booking, Pelanggan, Status */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-white/10 pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 text-xl font-bold shrink-0">
-                      🧾
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 shrink-0">
+                      <IconKeyRound className="w-5 h-5" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-black text-slate-900 text-base">
+                        <span className="font-mono font-black text-slate-900 dark:text-slate-100 text-base">
                           #{rental.booking_code}
                         </span>
                         {renderStatusBadge(rental.status)}
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         Penyewa:{" "}
-                        <strong className="text-slate-800 font-semibold">
+                        <strong className="text-slate-800 dark:text-slate-200 font-semibold">
                           {rental.user?.name ?? "Pelanggan"}
                         </strong>{" "}
-                        ({rental.user?.email ?? "-"}) &bull; Dipesan:{" "}
+                        ({rental.user?.phone ?? rental.user?.email ?? "-"}) &bull; Booking:{" "}
                         {new Date(rental.created_at).toLocaleDateString("id-ID")}
                       </p>
                     </div>
@@ -300,12 +329,12 @@ export default function AdminRentals() {
                   {/* Finansial Ringkas */}
                   <div className="text-left sm:text-right">
                     <span className="text-[11px] text-slate-400 block">Total Tagihan</span>
-                    <span className="text-lg font-black text-teal-800">
+                    <span className="text-lg font-black text-blue-600 dark:text-blue-400">
                       {rupiah(grandTotal)}
                     </span>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Terbayar:{" "}
-                      <span className="font-semibold text-emerald-700">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                         {rupiah(verifiedPaid)}
                       </span>{" "}
                       {remaining > 0 && `(Sisa: ${rupiah(remaining)})`}
@@ -315,65 +344,68 @@ export default function AdminRentals() {
 
                 {/* Baris Tengah: Rincian Unit Kendaraan */}
                 <div className="space-y-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Armada Dipesan ({rental.items?.length ?? 0} Unit):
                   </p>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {rental.items?.map((item) => (
                       <div
                         key={item.id}
-                        className="flex flex-col justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/70 text-xs space-y-2"
+                        className="flex flex-col justify-between p-3 rounded-lg border border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-slate-800/40 text-xs space-y-2"
                       >
                         <div className="flex items-center gap-3">
                           <img
                             src={item.vehicle?.image_url}
                             alt={item.vehicle?.name}
-                            className="h-12 w-16 rounded-lg object-cover border border-slate-200 shrink-0"
+                            className="h-12 w-16 rounded-md object-cover border border-slate-200 dark:border-white/10 shrink-0"
                           />
                           <div className="overflow-hidden">
-                            <p className="font-bold text-slate-900 truncate">
+                            <p className="font-bold text-slate-900 dark:text-slate-100 truncate">
                               {item.vehicle?.name ?? "Kendaraan"}
                             </p>
-                            <p className="text-[11px] font-mono text-slate-500">
+                            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                               Plat: {item.vehicle?.license_plate ?? "-"}
                             </p>
-                            <p className="text-[11px] text-teal-700 font-semibold mt-0.5">
-                              📅 {item.start_date} s/d {item.end_date} ({item.total_days} hari)
+                            <p className="inline-flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
+                              <IconClock className="w-3 h-3" />
+                              <span>{item.start_date} s/d {item.end_date}</span>
                             </p>
                           </div>
                         </div>
 
                         {/* Status Unit & Tombol Pengembalian Parsial */}
-                        <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between">
+                        <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between">
                           {item.status === "returned" ? (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                              ✓ Sudah Dikembalikan {item.return_record?.fine_amount > 0 ? `(Denda: ${rupiah(item.return_record.fine_amount)})` : ''}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
+                              <IconCheck className="w-3 h-3" />
+                              <span>Sudah Kembali</span>
                             </span>
                           ) : item.status === "active" ? (
                             <div className="flex items-center justify-between w-full">
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-800">
-                                🚗 Di Jalan
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40">
+                                <IconCar className="w-3 h-3" />
+                                <span>Sedang Di Jalan</span>
                               </span>
                               <button
                                 type="button"
                                 onClick={() => setReturnTargetItem({ ...item, rental })}
-                                className="px-2.5 py-1 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-[10px] font-bold transition flex items-center gap-1 shadow-2xs"
+                                className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition flex items-center gap-1 shadow-xs"
                               >
-                                <span>🔄</span>
-                                <span>Pengembalian</span>
+                                <IconRotateCcw className="w-3 h-3" />
+                                <span>Check-Out</span>
                               </button>
                             </div>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200 text-slate-700 capitalize">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 capitalize">
                               Status: {item.status}
                             </span>
                           )}
                         </div>
 
                         {item.handover_checklist && (
-                          <details className="text-[11px]">
-                            <summary className="cursor-pointer font-semibold text-slate-600 hover:text-teal-800">
-                              Checklist serah terima
+                          <details className="text-[11px] pt-1">
+                            <summary className="cursor-pointer font-semibold text-slate-600 dark:text-slate-400 hover:text-blue-600">
+                              Lihat Catatan Serah Terima
                             </summary>
                             <div className="mt-2">
                               <HandoverChecklistSummary item={item} />
@@ -385,47 +417,29 @@ export default function AdminRentals() {
                   </div>
                 </div>
 
-                {/* Catatan Pemesan jika ada */}
-                {rental.notes && (
-                  <div className="p-3 bg-slate-50 rounded-xl text-xs text-slate-600 border border-slate-200/60">
-                    <span className="font-bold text-slate-700">Catatan Penyewa:</span> &ldquo;{rental.notes}&rdquo;
-                  </div>
-                )}
-
-                {/* Baris Bawah: Tombol Aksi */}
-                <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <div className="text-xs text-slate-500">
-                    {rental.status === "approved" && (
-                      <span className="inline-flex items-center gap-1.5 text-teal-800 font-semibold bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
-                        <span>✓</span>
-                        <span>DP Terverifikasi & Siap diserahterimakan ke pelanggan</span>
-                      </span>
-                    )}
-                    {rental.status === "active" && (
-                      <span className="inline-flex items-center gap-1.5 text-blue-800 font-semibold bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200">
-                        <span>🚘</span>
-                        <span>Armada sedang aktif disewa di jalan</span>
-                      </span>
-                    )}
+                {/* Baris Bawah: Tombol Aksi Serah Terima Kunci */}
+                <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                    Alur operasional: Verifikasi identitas asli & checklist fisik sebelum serah kunci.
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <div className="flex items-center gap-2">
                     <Link
                       to={`/rentals/${rental.id}`}
-                      className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-teal-800 transition shadow-2xs"
+                      className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
                     >
-                      Buka Invoice Lengkap →
+                      Detail Booking
                     </Link>
 
-                    {/* Tombol Eksekusi Handover jika approved */}
-                    {rental.status === "approved" && (
+                    {/* Tombol Utama: Formulir Serah Kunci */}
+                    {isReadyForHandover && (
                       <button
                         type="button"
                         onClick={() => setHandoverTarget(rental)}
-                        className="px-4 py-2 rounded-xl bg-teal-800 text-xs font-bold text-white shadow-sm hover:bg-teal-900 transition flex items-center gap-1.5"
+                        className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition flex items-center gap-2"
                       >
-                        <span>🔑</span>
-                        <span>Proses Serah Terima (Handover)</span>
+                        <IconKeyRound className="w-4 h-4" />
+                        <span>Formulir Serah Kunci</span>
                       </button>
                     )}
                   </div>
@@ -436,55 +450,30 @@ export default function AdminRentals() {
         </div>
       )}
 
-      {/* Paginasi */}
-      {meta && meta.last_page > 1 && (
-        <div className="flex items-center justify-between border-t border-slate-200 pt-5 text-xs text-slate-500">
-          <span>
-            Halaman {meta.current_page} dari {meta.last_page} (Total {meta.total} Transaksi)
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 transition"
-            >
-              ← Sebelumnya
-            </button>
-            <button
-              disabled={page >= meta.last_page}
-              onClick={() => setPage(page + 1)}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 transition"
-            >
-              Selanjutnya →
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: Serah Terima Armada + checklist per unit */}
+      {/* Modal Handover (Formulir Serah Kunci) */}
       {handoverTarget && (
         <HandoverModal
           key={handoverTarget.id}
           rental={handoverTarget}
           onClose={() => setHandoverTarget(null)}
-          onSuccess={() => {
+          onSuccess={(res) => {
             setActionSuccess(
-              `Serah terima invoice #${handoverTarget.booking_code} berhasil! Armada kini aktif di jalan.`
+              `Armada pesanan #${handoverTarget.booking_code} berhasil diserahterimakan! Status unit kini "Disewa".`
             );
-            fetchRentals();
+            fetchRentals(true);
           }}
         />
       )}
 
-      {/* MODAL: Pengembalian Unit Armada & Hitung Denda */}
+      {/* Modal Return Parsial dari Card */}
       {returnTargetItem && (
         <ReturnModal
-          isOpen={true}
+          isOpen={Boolean(returnTargetItem)}
           onClose={() => setReturnTargetItem(null)}
           rentalItem={returnTargetItem}
-          onSuccess={(res) => {
-            setActionSuccess(res.message || "Pengembalian unit berhasil diproses.");
-            fetchRentals();
+          onSuccess={() => {
+            setActionSuccess(`Unit ${returnTargetItem.vehicle?.name} berhasil dikembalikan!`);
+            fetchRentals(true);
           }}
         />
       )}

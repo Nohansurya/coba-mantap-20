@@ -48,7 +48,8 @@ class RentalController extends Controller
                 'cached' => $isCached,
                 'cache_source' => $isCached ? 'server_cache' : 'config_store',
             ],
-        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS');
+        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS')
+          ->header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     }
 
     /**
@@ -71,6 +72,7 @@ class RentalController extends Controller
     public function store(StoreRentalRequest $request, RentalService $service): JsonResponse
     {
         $rental = $service->checkout($request->user(), $request->validated());
+        VehicleCache::bump();
 
         return response()->json($rental, 201);
     }
@@ -102,6 +104,7 @@ class RentalController extends Controller
         }
 
         $rental->update(['status' => 'cancelled']);
+        VehicleCache::bump();
 
         return response()->json($rental->load('items.vehicle', 'items.addons', 'items.returnRecord'));
     }
