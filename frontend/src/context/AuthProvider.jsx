@@ -3,25 +3,52 @@ import api from '../services/api'
 import { AuthContext } from './AuthContext'
 
 export default function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
-  // Selama token ada tapi /me belum selesai, anggap masih memuat.
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')))
+  // Ambil sesi user yang tersimpan di localStorage agar render instan (0ms) tanpa flicker
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem('user')
+      return stored ? JSON.parse(stored) : null
+    } catch {
+      return null
+    }
+  })
+
+  // Loading hanya bernilai true jika ada token tapi data user belum ada sama sekali
+  const [loading, setLoading] = useState(() => {
+    const hasToken = Boolean(localStorage.getItem('token'))
+    const hasUser = Boolean(localStorage.getItem('user'))
+    return hasToken && !hasUser
+  })
+
   const fetchedRef = useRef(false)
 
-  // Saat aplikasi dimuat: kalau ada token, tanya server siapa pemiliknya.
+  // Saat aplikasi dimuat: verifikasi dan sinkronisasi sesi ke backend secara senyap (SWR)
   useEffect(() => {
     if (!localStorage.getItem('token') || fetchedRef.current) return
     fetchedRef.current = true
 
     api
       .get('/me')
-      .then((res) => setUser(res.data))
-      .catch(() => localStorage.removeItem('token')) // token kedaluwarsa / tidak valid
+      .then((res) => {
+        setUser(res.data)
+        try {
+          localStorage.setItem('user', JSON.stringify(res.data))
+        } catch {}
+      })
+      .catch(() => {
+        // Token sudah kedaluwarsa atau tidak valid di backend
+        localStorage.removeItem('token')
+        localStorage.removeItem('user')
+        setUser(null)
+      })
       .finally(() => setLoading(false))
   }, [])
 
   const saveSession = useCallback((data) => {
     localStorage.setItem('token', data.token)
+    try {
+      localStorage.setItem('user', JSON.stringify(data.user))
+    } catch {}
     setUser(data.user)
     return data.user
   }, [])
@@ -46,9 +73,10 @@ export default function AuthProvider({ children }) {
     try {
       await api.post('/logout')
     } catch {
-      // token mungkin sudah tidak valid; tetap bersihkan sesi lokal
+      // Token mungkin sudah tidak valid; tetap bersihkan sesi lokal
     }
     localStorage.removeItem('token')
+    localStorage.removeItem('user')
     setUser(null)
   }, [])
 

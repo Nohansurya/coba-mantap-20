@@ -19,6 +19,12 @@ if ! grep -q "APP_KEY=base64:" /var/www/html/.env 2>/dev/null; then
     php artisan key:generate --force || true
 fi
 
+# Pastikan symbolic link storage publik tersedia
+if [ ! -L /var/www/html/public/storage ]; then
+    echo "Creating storage symlink..."
+    php artisan storage:link || true
+fi
+
 # Konfigurasi OPcache untuk PHP CLI agar file bytecode disimpan di RAM container
 # Menghindari pembacaan disk berulang dari host Windows WSL2 bind mount
 cat << 'EOF' > /usr/local/etc/php/conf.d/docker-php-ext-opcache.ini

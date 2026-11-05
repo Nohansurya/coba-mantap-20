@@ -27,8 +27,10 @@ export default function CartProvider({ children }) {
     setItems((prev) => [...prev, { ...item, key }])
   }, [])
 
-  const removeItem = useCallback((key) => {
-    setItems((prev) => prev.filter((item) => item.key !== key))
+  const removeItem = useCallback((keyOrIndex) => {
+    setItems((prev) =>
+      prev.filter((item, idx) => item.key !== keyOrIndex && idx !== keyOrIndex)
+    )
   }, [])
 
   const clear = useCallback(() => setItems([]), [])

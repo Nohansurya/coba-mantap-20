@@ -1,4 +1,15 @@
 import { useState, useEffect } from "react";
+import {
+  IconFileText,
+  IconX,
+  IconAlertTriangle,
+  IconClock,
+  IconGasPump,
+  IconIdCard,
+  IconCar,
+  IconRotateCcw,
+  IconCreditCard,
+} from "./Icons";
 
 export default function TermsAndConditionsModal({
   isOpen,
@@ -25,18 +36,18 @@ export default function TermsAndConditionsModal({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="relative bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] animate-scale-up">
+      <div className="relative bg-white dark:bg-[#1E293B] rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 dark:border-white/10 flex flex-col max-h-[90vh] animate-scale-up text-slate-800 dark:text-slate-100">
         {/* Header Modal */}
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-6 py-5 border-b border-slate-100 dark:border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-50 text-xl text-teal-800">
-              📜
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
+              <IconFileText className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
+              <h2 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
                 Syarat & Ketentuan Sewa Kendaraan
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Perjanjian resmi & aturan pemakaian armada RentalBali
               </p>
             </div>
@@ -44,68 +55,68 @@ export default function TermsAndConditionsModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 rounded-lg p-1 text-base transition"
+            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg p-1 text-base transition"
             aria-label="Tutup"
           >
-            ✕
+            <IconX className="w-5 h-5" />
           </button>
         </div>
 
         {/* Isi Syarat & Ketentuan (Scrollable Area) */}
-        <div className="p-6 overflow-y-auto text-xs text-slate-700 space-y-5 leading-relaxed">
+        <div className="p-6 overflow-y-auto text-xs text-slate-700 dark:text-slate-300 space-y-5 leading-relaxed">
           {/* Highlight Penting */}
-          <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-4 flex items-start gap-3">
-            <span className="text-xl">⚠️</span>
+          <div className="rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 p-4 flex items-start gap-3">
+            <IconAlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <strong className="block font-bold text-amber-900">
+              <strong className="block font-bold text-amber-900 dark:text-amber-300">
                 Harap Baca Dengan Teliti Sebelum Melanjutkan
               </strong>
-              <p className="text-[11px] text-amber-800 leading-relaxed">
+              <p className="text-[11px] text-amber-800 dark:text-amber-400 leading-relaxed">
                 Seluruh pesanan sewa tunduk pada peraturan operasional dan ketentuan denda di bawah ini demi kenyamanan dan keselamatan perjalanan Anda di Bali.
               </p>
             </div>
           </div>
 
           {/* Klausul 1: Aturan Waktu & Keterlambatan */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <span className="text-teal-800">⏱️</span>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <IconClock className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>1. Batas Waktu Sewa & Formula Denda Keterlambatan</span>
             </h3>
             <p>
               Waktu pengembalian armada adalah sesuai tanggal dan jam jatuh tempo yang tertera pada invoice resmi:
             </p>
-            <ul className="list-disc pl-5 space-y-1.5 text-slate-600">
+            <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-300">
               <li>
                 <strong>Toleransi 1 s.d. 6 Jam Pertama:</strong> Dikenakan denda keterlambatan sebesar{" "}
-                <span className="font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                <span className="font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800/40">
                   10% per jam
                 </span>{" "}
                 dari tarif sewa harian unit armada terkait.
               </li>
               <li>
                 <strong>Keterlambatan Melebihi 6 Jam:</strong> Sistem secara otomatis menetapkan denda sebesar{" "}
-                <span className="font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                <span className="font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800/40">
                   1 Hari Penuh (100% Tarif Harian)
                 </span>{" "}
                 dengan pembulatan ke atas per siklus 24 jam.
               </li>
-              <li className="text-[11px] text-slate-500 italic">
+              <li className="text-[11px] text-slate-500 dark:text-slate-400 italic">
                 Contoh: Terlambat 3 jam = denda 30% tarif harian. Terlambat 7 jam s.d. 24 jam = denda 1 hari sewa penuh. Terlambat lebih dari 24 jam (misal 1 hari lewat 4 jam) = dihitung 2 hari sewa penuh.
               </li>
             </ul>
           </div>
 
           {/* Klausul 2: Bahan Bakar (BBM) */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <span className="text-teal-800">⛽</span>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <IconGasPump className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>2. Kebijakan Bahan Bakar (BBM)</span>
             </h3>
             <p>
               Kendaraan diserahkan dalam kondisi bahan bakar tercatat pada dokumen serah terima awal (indikator foto meteran bensin).
             </p>
-            <ul className="list-disc pl-5 space-y-1 text-slate-600">
+            <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
                 Penyewa wajib mengembalikan unit armada dengan volume indikator BBM yang setara.
               </li>
@@ -116,15 +127,15 @@ export default function TermsAndConditionsModal({
           </div>
 
           {/* Klausul 3: Persyaratan Dokumen & Identitas */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <span className="text-teal-800">🪪</span>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <IconIdCard className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>3. Dokumen Wajib Saat Serah Terima (Handover)</span>
             </h3>
             <p>
               Pada saat petugas menyerahkan unit kendaraan di lokasi pertemuan (Pool, Bandara Ngurah Rai, atau Hotel):
             </p>
-            <ul className="list-disc pl-5 space-y-1 text-slate-600">
+            <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
                 Penyewa wajib menunjukkan <strong>KTP fisik asli</strong> yang masih berlaku sesuai nama akun pemesan.
               </li>
@@ -138,17 +149,17 @@ export default function TermsAndConditionsModal({
           </div>
 
           {/* Klausul 4: Inspeksi Fisik & Tanggung Jawab Kerusakan */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <span className="text-teal-800">🚗</span>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <IconCar className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>4. Kondisi Fisik, Kerusakan, & Kebersihan Armada</span>
             </h3>
-            <ul className="list-disc pl-5 space-y-1 text-slate-600">
+            <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
-                Petugas dan penyewa akan melakukan inspeksi fisik bersama (*joint inspection*) dan mendokumentasikan foto kondisi awal sebelum serah terima kunci.
+                Petugas dan penyewa akan melakukan inspeksi fisik bersama (<em>joint inspection</em>) dan mendokumentasikan foto kondisi awal sebelum serah terima kunci.
               </li>
               <li>
-                Kerusakan fisik yang terjadi selama masa sewa (baret, penyok, kaca retak, velg tergores, kehilangan kelengkapan STNK/kunci) menjadi tanggung jawab penyewa dan akan dicatat sebagai <strong>Denda Kerusakan (*Damage Fine*)</strong> saat pengembalian.
+                Kerusakan fisik yang terjadi selama masa sewa (baret, penyok, kaca retak, velg tergores, kehilangan kelengkapan STNK/kunci) menjadi tanggung jawab penyewa dan akan dicatat sebagai <strong>Denda Kerusakan (<em>Damage Fine</em>)</strong> saat pengembalian.
               </li>
               <li>
                 Dilarang keras merokok di dalam kabin kendaraan. Pelanggaran dikenakan biaya salon interior sebesar Rp 250.000.
@@ -157,15 +168,15 @@ export default function TermsAndConditionsModal({
           </div>
 
           {/* Klausul 5: Pengembalian Parsial (Partial Return) */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <span className="text-teal-800">🔄</span>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <IconRotateCcw className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>5. Pengembalian Parsial (Partial Return)</span>
             </h3>
             <p>
-              Untuk pemesanan yang menyewa lebih dari satu unit kendaraan dalam 1 invoice (*Multi-Item Cart*):
+              Untuk pemesanan yang menyewa lebih dari satu unit kendaraan dalam 1 invoice (<em>Multi-Item Cart</em>):
             </p>
-            <ul className="list-disc pl-5 space-y-1 text-slate-600">
+            <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
                 Penyewa berhak mengembalikan unit armada secara terpisah/bertahap sesuai jadwal berakhir masing-masing unit tanpa harus menunggu seluruh unit kembali bersamaan.
               </li>
@@ -176,14 +187,14 @@ export default function TermsAndConditionsModal({
           </div>
 
           {/* Klausul 6: Pembayaran Uang Muka (DP) & Pembatalan */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2">
-            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <span className="text-teal-800">💳</span>
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
+            <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+              <IconCreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
               <span>6. Uang Muka (DP) & Pelunasan Sewa</span>
             </h3>
-            <ul className="list-disc pl-5 space-y-1 text-slate-600">
+            <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
-                Uang muka (DP) minimal 30% wajib dibayarkan dan diverifikasi oleh admin agar jadwal unit terkunci permanen (*anti-overlap*).
+                Uang muka (DP) minimal 30% wajib dibayarkan dan diverifikasi oleh admin agar jadwal unit terkunci permanen (<em>anti-overlap</em>).
               </li>
               <li>
                 Sisa pembayaran sewa wajib dilunasi sebelum atau pada saat serah terima unit di lokasi.
@@ -193,19 +204,19 @@ export default function TermsAndConditionsModal({
         </div>
 
         {/* Footer Modal: Checkbox & Tombol Aksi */}
-        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 rounded-b-3xl space-y-3">
+        <div className="px-6 py-4 border-t border-slate-100 dark:border-white/10 bg-slate-50/80 dark:bg-slate-800/80 rounded-b-3xl space-y-3">
           {showAcceptButton ? (
             <>
               <label className="flex items-start gap-3 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={agreed}
-                  onChange={(e) => setAgreed(e.target.value ? e.target.checked : false)}
-                  className="mt-0.5 h-4 w-4 rounded text-teal-800 focus:ring-teal-700 cursor-pointer"
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
                 />
-                <span className="text-xs text-slate-700 leading-normal font-medium">
+                <span className="text-xs text-slate-700 dark:text-slate-300 leading-normal font-medium">
                   Saya telah membaca, memahami, dan menyetujui seluruh{" "}
-                  <strong className="text-slate-900">Syarat & Ketentuan</strong> di atas, termasuk formula denda keterlambatan (10%/jam s.d. 6 jam & tarif harian jika &gt; 6 jam) serta kewajiban dokumen identitas.
+                  <strong className="text-slate-900 dark:text-white">Syarat & Ketentuan</strong> di atas, termasuk formula denda keterlambatan (10%/jam s.d. 6 jam & tarif harian jika &gt; 6 jam) serta kewajiban dokumen identitas.
                 </span>
               </label>
 
@@ -213,7 +224,7 @@ export default function TermsAndConditionsModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
                 >
                   Batal
                 </button>
@@ -221,7 +232,7 @@ export default function TermsAndConditionsModal({
                   type="button"
                   disabled={!agreed}
                   onClick={handleAccept}
-                  className="px-6 py-2.5 rounded-xl bg-teal-800 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   <span>Setujui & Lanjutkan ke Pembayaran</span>
                   <span>→</span>
@@ -233,7 +244,7 @@ export default function TermsAndConditionsModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 text-xs font-bold text-white hover:bg-slate-800 transition shadow-sm"
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white transition shadow-sm"
               >
                 Tutup Dokumen
               </button>

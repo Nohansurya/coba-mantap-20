@@ -1,13 +1,28 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useCart } from "../context/useCart";
-import { getAddons } from "../services/addonService";
+import { getAddons, getCachedAddons } from "../services/addonService";
 import {
+  getCachedVehicle,
+  getCachedVehicleBookedDates,
   getVehicle,
   getVehicleBookedDates,
 } from "../services/vehicleService";
 import { rupiah } from "../utils/format";
 import { countDays, pricePerDay } from "../utils/pricing";
+import {
+  IconCar,
+  IconStar,
+  IconCalendar,
+  IconAlertTriangle,
+  IconCheck,
+  IconClock,
+  IconShield,
+  IconGasPump,
+  IconSliders,
+  IconUsers,
+  IconShoppingBag,
+} from "../components/Icons";
 
 export default function VehicleDetail() {
   const { id } = useParams();
@@ -17,12 +32,25 @@ export default function VehicleDetail() {
 
 function VehicleDetailContent({ id }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { addItem } = useCart();
-  const [vehicle, setVehicle] = useState(null);
-  const [addons, setAddons] = useState([]);
-  const [bookedDates, setBookedDates] = useState([]);
-  const [bookedDatesLoading, setBookedDatesLoading] = useState(true);
+
+  // Optimistic initial vehicle: dari state navigasi atau hybrid persistent cache
+  const initialFromNav = location.state?.initialVehicle;
+  const [vehicle, setVehicle] = useState(
+    () => getCachedVehicle(id) || initialFromNav || null
+  );
+
+  const [bookedDates, setBookedDates] = useState(
+    () => getCachedVehicleBookedDates(id) || []
+  );
+  const [bookedDatesLoading, setBookedDatesLoading] = useState(
+    () => !getCachedVehicleBookedDates(id)
+  );
   const [bookedDatesError, setBookedDatesError] = useState(null);
+
+  const [addons, setAddons] = useState(() => getCachedAddons()?.addons || []);
+
   const [error, setError] = useState(null);
   const [formError, setFormError] = useState(null);
   const [form, setForm] = useState({
@@ -34,41 +62,62 @@ function VehicleDetailContent({ id }) {
   useEffect(() => {
     let active = true;
 
+    // 1. Silent / Background fetch detail lengkap kendaraan (rating, ulasan, spesifikasi)
     getVehicle(id)
       .then((data) => {
-        if (active) setVehicle(data);
+        if (active) {
+          setVehicle(data);
+          setError(null);
+        }
       })
       .catch((err) => {
         if (active) {
-          setError(
-            err.response?.status === 404
-              ? "Kendaraan tidak ditemukan."
-              : "Gagal memuat detail kendaraan. Coba muat ulang halaman."
-          );
+          setVehicle((prev) => {
+            if (!prev) {
+              setError(
+                err.response?.status === 404
+                  ? "Kendaraan tidak ditemukan."
+                  : "Gagal memuat detail kendaraan. Coba muat ulang halaman."
+              );
+            }
+            return prev;
+          });
         }
       });
 
+    // 2. Silent / Background fetch rentang tanggal sewa aktif
     getVehicleBookedDates(id)
       .then((data) => {
-        if (active) setBookedDates(data);
+        if (active) {
+          setBookedDates(data);
+          setBookedDatesError(null);
+        }
       })
       .catch(() => {
         if (active) {
-          setBookedDatesError(
-            "Jadwal yang sudah dipesan tidak dapat dimuat. Ketersediaan akan diperiksa kembali saat checkout."
-          );
+          setBookedDates((prev) => {
+            if (!prev || prev.length === 0) {
+              setBookedDatesError(
+                "Jadwal yang sudah dipesan tidak dapat dimuat. Ketersediaan akan diperiksa kembali saat checkout."
+              );
+            }
+            return prev;
+          });
         }
       })
       .finally(() => {
         if (active) setBookedDatesLoading(false);
       });
 
+    // 3. Silent fetch addons
     getAddons()
       .then((res) => {
         if (active) setAddons(res.addons);
       })
       .catch(() => {
-        if (active) setAddons([]);
+        if (active) {
+          setAddons((prev) => prev || []);
+        }
       });
 
     return () => {
@@ -78,11 +127,11 @@ function VehicleDetailContent({ id }) {
 
   if (error) {
     return (
-      <div className="max-w-2xl mx-auto rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-800 space-y-3">
+      <div className="max-w-2xl mx-auto rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-950/30 p-6 text-center text-red-800 dark:text-red-300 space-y-3">
         <p className="font-semibold">{error}</p>
         <Link
           to="/vehicles"
-          className="inline-block rounded-xl bg-teal-800 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-900 transition"
+          className="inline-block rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 px-4 py-2 text-xs font-semibold text-white transition shadow-sm"
         >
           ← Kembali ke Katalog Armada
         </Link>
@@ -93,14 +142,14 @@ function VehicleDetailContent({ id }) {
   if (!vehicle) {
     return (
       <div className="mx-auto max-w-6xl space-y-8 animate-pulse">
-        <div className="h-4 w-32 rounded bg-slate-200" />
+        <div className="h-4 w-32 rounded bg-slate-200 dark:bg-slate-800" />
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-7 space-y-6">
-            <div className="aspect-[16/10] w-full rounded-3xl bg-slate-200" />
-            <div className="h-8 w-2/3 rounded-xl bg-slate-200" />
-            <div className="h-4 w-1/3 rounded bg-slate-200" />
+            <div className="aspect-[16/10] w-full rounded-3xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-8 w-2/3 rounded-xl bg-slate-200 dark:bg-slate-800" />
+            <div className="h-4 w-1/3 rounded bg-slate-200 dark:bg-slate-800" />
           </div>
-          <div className="lg:col-span-5 h-96 rounded-3xl bg-slate-200" />
+          <div className="lg:col-span-5 h-96 rounded-3xl bg-slate-200 dark:bg-slate-800" />
         </div>
       </div>
     );
@@ -147,6 +196,8 @@ function VehicleDetailContent({ id }) {
         id: vehicle.id,
         name: vehicle.name,
         daily_rate: vehicle.daily_rate,
+        license_plate: vehicle.license_plate,
+        image_url: vehicle.image_url,
       },
       start_date: form.start_date,
       end_date: form.end_date,
@@ -156,24 +207,24 @@ function VehicleDetailContent({ id }) {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6 text-slate-800 dark:text-slate-100">
       {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        <Link to="/vehicles" className="text-teal-800 hover:underline font-medium">
+      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <Link to="/vehicles" className="text-blue-600 dark:text-blue-400 hover:underline font-medium">
           ← Katalog Armada
         </Link>
         <span>/</span>
-        <span className="text-slate-400 capitalize">{vehicle.category?.name ?? "Armada"}</span>
+        <span className="text-slate-400 dark:text-slate-500 capitalize">{vehicle.category?.name ?? "Armada"}</span>
         <span>/</span>
-        <span className="font-semibold text-slate-800">{vehicle.name}</span>
+        <span className="font-semibold text-slate-800 dark:text-slate-200">{vehicle.name}</span>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12 items-start">
         {/* Kolom Kiri: Foto, Spesifikasi, Jadwal Terpesan, Ulasan */}
         <div className="lg:col-span-7 space-y-6">
           {/* Foto Besar */}
-          <div className="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
-            <div className="relative aspect-[16/10] w-full bg-slate-100">
+          <div className="overflow-hidden rounded-3xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1E293B] shadow-sm">
+            <div className="relative aspect-[16/10] w-full bg-slate-100 dark:bg-slate-800">
               {vehicle.image_url ? (
                 <img
                   src={vehicle.image_url}
@@ -181,8 +232,8 @@ function VehicleDetailContent({ id }) {
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400">
-                  <span className="text-6xl">🚘</span>
+                <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 text-slate-400">
+                  <IconCar className="w-16 h-16 text-slate-300 dark:text-slate-600" />
                   <span className="mt-2 text-xs font-medium text-slate-400">
                     Foto Unit Belum Tersedia
                   </span>
@@ -211,37 +262,37 @@ function VehicleDetailContent({ id }) {
             </div>
 
             <div className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-white/10 pb-4">
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-teal-800 bg-teal-50 px-2.5 py-1 rounded-md">
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded-md">
                     {vehicle.category?.name ?? "Umum"}
                   </span>
-                  <h1 className="mt-2 text-2xl font-black text-slate-900 sm:text-3xl">
+                  <h1 className="mt-2 text-2xl font-black text-slate-900 dark:text-white sm:text-3xl">
                     {vehicle.name}
                   </h1>
                 </div>
 
                 <div className="text-left sm:text-right">
-                  <span className="text-xs text-slate-400 block font-medium">Tarif Sewa Harian</span>
-                  <span className="text-2xl font-black text-teal-800">
+                  <span className="text-xs text-slate-400 dark:text-slate-500 block font-medium">Tarif Sewa Harian</span>
+                  <span className="text-2xl font-black text-blue-600 dark:text-blue-400">
                     {rupiah(vehicle.daily_rate)}
                   </span>
-                  <span className="text-xs text-slate-500"> / hari</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400"> / hari</span>
                 </div>
               </div>
 
               {/* Spesifikasi Ringkas */}
               <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
-                  <span className="text-slate-400 block">Nomor Plat Polisi</span>
-                  <span className="font-mono font-bold text-slate-800 text-sm">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 border border-slate-100 dark:border-white/10">
+                  <span className="text-slate-400 dark:text-slate-500 block">Nomor Plat Polisi</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-sm">
                     {vehicle.license_plate}
                   </span>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
-                  <span className="text-slate-400 block">Ulasan Pelanggan</span>
-                  <span className="font-bold text-slate-800 text-sm flex items-center gap-1">
-                    <span className="text-amber-500">★</span>
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 border border-slate-100 dark:border-white/10">
+                  <span className="text-slate-400 dark:text-slate-500 block">Ulasan Pelanggan</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-1">
+                    <IconStar className="w-4 h-4 text-amber-500 fill-amber-500 inline" />
                     <span>
                       {vehicle.average_rating != null
                         ? Number(vehicle.average_rating).toFixed(1)
@@ -252,9 +303,9 @@ function VehicleDetailContent({ id }) {
                     </span>
                   </span>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3 border border-slate-100 col-span-2 sm:col-span-1">
-                  <span className="text-slate-400 block">Lokasi Unit</span>
-                  <span className="font-bold text-slate-800 text-sm">
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 border border-slate-100 dark:border-white/10 col-span-2 sm:col-span-1">
+                  <span className="text-slate-400 dark:text-slate-500 block">Lokasi Unit</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
                     Denpasar / Sanur
                   </span>
                 </div>
@@ -263,65 +314,81 @@ function VehicleDetailContent({ id }) {
           </div>
 
           {/* Kalender Jadwal Yang Sudah Dipesan */}
-          {bookedDates.length > 0 && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 text-xs text-amber-900 space-y-2">
+          {bookedDatesLoading && bookedDates.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800/60 p-4 text-xs text-slate-500 animate-pulse">
+              Memeriksa ketersediaan jadwal...
+            </div>
+          ) : bookedDates.length > 0 ? (
+            <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/30 p-5 text-xs text-amber-900 dark:text-amber-300 space-y-2">
               <div className="flex items-center gap-2">
-                <span className="text-base">📅</span>
-                <h3 className="font-bold text-amber-950">
+                <IconCalendar className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                <h3 className="font-bold text-amber-950 dark:text-amber-200">
                   Jadwal Yang Sudah Dipesan (Anti-Overlap)
                 </h3>
               </div>
-              <p className="text-amber-800">
+              <p className="text-amber-800 dark:text-amber-300">
                 Unit ini tidak dapat disewa pada rentang tanggal berikut karena sudah dibooking oleh penyewa lain:
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 {bookedDates.map((range, idx) => (
                   <span
                     key={idx}
-                    className="rounded-lg bg-white border border-amber-300 px-2.5 py-1 font-mono font-semibold text-amber-900 shadow-2xs"
+                    className="rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-500/30 px-2.5 py-1 font-mono font-semibold text-amber-900 dark:text-amber-200 shadow-2xs"
                   >
                     {range.start_date} s/d {range.end_date}
                   </span>
                 ))}
               </div>
             </div>
+          ) : null}
+
+          {/* Error jika jadwal booked-dates gagal dimuat */}
+          {bookedDatesError && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300">
+              {bookedDatesError}
+            </div>
           )}
 
           {/* Section Ulasan & Rating Bintang */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-lg font-bold text-slate-900">
+          <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                 Ulasan Pelanggan
               </h2>
-              <span className="text-xs font-medium text-slate-500">
-                {vehicle.reviews?.length ?? 0} ulasan terverifikasi
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {vehicle.reviews?.length ?? vehicle.reviews_count ?? 0} ulasan terverifikasi
               </span>
             </div>
 
-            {vehicle.reviews?.length > 0 ? (
+            {vehicle.reviews === undefined ? (
+              <div className="space-y-3 animate-pulse py-2">
+                <div className="h-4 w-32 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-16 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+              </div>
+            ) : vehicle.reviews.length > 0 ? (
               <div className="space-y-3">
                 {vehicle.reviews.map((review) => (
                   <div
                     key={review.id}
-                    className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 text-xs space-y-1.5"
+                    className="rounded-xl border border-slate-100 dark:border-white/10 bg-slate-50/50 dark:bg-slate-800/50 p-4 text-xs space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-slate-900 dark:text-white">
                         {review.user_name ?? "Pelanggan Terverifikasi"}
                       </span>
                       <div className="flex items-center gap-1 text-amber-500">
-                        {"★".repeat(review.rating)}
-                        <span className="font-mono text-slate-700 ml-1">
+                        {[...Array(review.rating || 5)].map((_, i) => (<IconStar key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400 inline" />))}
+                        <span className="font-mono text-slate-700 dark:text-slate-300 ml-1">
                           {review.rating}/5
                         </span>
                       </div>
                     </div>
                     {review.comment && (
-                      <p className="text-slate-600 leading-relaxed italic">
+                      <p className="text-slate-600 dark:text-slate-300 leading-relaxed italic">
                         &ldquo;{review.comment}&rdquo;
                       </p>
                     )}
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
                       {new Date(review.created_at).toLocaleDateString("id-ID", {
                         day: "numeric",
                         month: "short",
@@ -332,7 +399,7 @@ function VehicleDetailContent({ id }) {
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-slate-500 italic py-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400 italic py-2">
                 Belum ada ulasan untuk armada ini. Jadilah penyewa pertama yang memberikan ulasan!
               </p>
             )}
@@ -341,13 +408,13 @@ function VehicleDetailContent({ id }) {
 
         {/* Kolom Kanan: Form Pemesanan & Add-on (Sticky) */}
         <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-lg space-y-5">
-            <h2 className="text-lg font-bold text-slate-900 border-b border-slate-100 pb-3">
+          <div className="rounded-3xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-lg space-y-5">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white border-b border-slate-100 dark:border-white/10 pb-3">
               Formulir Reservasi Unit
             </h2>
 
             {unavailable ? (
-              <div className="rounded-xl bg-rose-50 p-4 text-xs text-rose-800 border border-rose-200">
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 p-4 text-xs text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40">
                 Kendaraan ini sedang dalam jadwal perawatan bengkel dan belum bisa dipesan saat ini.
               </div>
             ) : (
@@ -357,120 +424,138 @@ function VehicleDetailContent({ id }) {
                   <div>
                     <label
                       htmlFor="start_date"
-                      className="block text-xs font-bold text-slate-700 mb-1"
+                      className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Mulai Sewa
+                      Tanggal Mulai
                     </label>
                     <input
                       id="start_date"
-                      name="start_date"
                       type="date"
+                      name="start_date"
                       min={today}
                       value={form.start_date}
                       onChange={setDate}
                       required
-                      className="w-full rounded-xl border border-slate-200 p-2.5 text-xs focus:outline-2 focus:outline-teal-800"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
                     />
                   </div>
+
                   <div>
                     <label
                       htmlFor="end_date"
-                      className="block text-xs font-bold text-slate-700 mb-1"
+                      className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Selesai Sewa
+                      Tanggal Selesai
                     </label>
                     <input
                       id="end_date"
-                      name="end_date"
                       type="date"
+                      name="end_date"
                       min={form.start_date || today}
                       value={form.end_date}
                       onChange={setDate}
                       required
-                      className="w-full rounded-xl border border-slate-200 p-2.5 text-xs focus:outline-2 focus:outline-teal-800"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
                     />
                   </div>
                 </div>
 
+                {/* Indikator Konflik Tanggal */}
                 {conflictingDates.length > 0 && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 font-semibold">
-                    ⚠️ Rentang tanggal bertabrakan dengan jadwal yang sudah dipesan. Silakan pilih tanggal lain.
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40 space-y-1">
+                    <p className="font-bold flex items-center gap-1.5">
+                      <IconAlertTriangle className="w-4 h-4 text-rose-500 shrink-0 inline" />
+                      <span>Jadwal Sewa Bentrok!</span>
+                    </p>
+                    <p>
+                      Rentang tanggal yang Anda pilih bertumpuk dengan jadwal sewa pelanggan lain. Silakan pilih tanggal lain.
+                    </p>
                   </div>
                 )}
 
-                {/* Add-ons Checklist */}
+                {/* Layanan Tambahan (Add-ons) */}
                 {addons.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-slate-100">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                      Fasilitas Tambahan (Add-on)
+                  <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/10">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Opsi Layanan Tambahan (Opsional)
                     </label>
                     <div className="space-y-2">
-                      {addons.map((a) => (
-                        <label
-                          key={a.code}
-                          className={`flex items-center justify-between rounded-xl border p-3 text-xs cursor-pointer transition ${
-                            form.addons.includes(a.code)
-                              ? "border-teal-700 bg-teal-50/60 font-semibold text-teal-900"
-                              : "border-slate-200 hover:bg-slate-50 text-slate-700"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="checkbox"
-                              checked={form.addons.includes(a.code)}
-                              onChange={() => toggleAddon(a.code)}
-                              className="rounded text-teal-800 focus:ring-teal-700"
-                            />
-                            <span>{a.name}</span>
-                          </div>
-                          <span className="text-[11px] font-bold text-slate-500">
-                            +{rupiah(a.price_per_day)} / hr
-                          </span>
-                        </label>
-                      ))}
+                      {addons.map((addon) => {
+                        const checked = form.addons.includes(addon.code);
+                        return (
+                          <label
+                            key={addon.code}
+                            className={`flex items-center justify-between rounded-xl border p-3 text-xs cursor-pointer transition ${
+                              checked
+                                ? "border-blue-600 bg-blue-50/60 dark:bg-blue-900/30"
+                                : "border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800/60 hover:border-slate-300 dark:hover:border-white/20"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleAddon(addon.code)}
+                                className="h-4 w-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-blue-500 accent-blue-600 cursor-pointer"
+                              />
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                {addon.name}
+                              </span>
+                            </div>
+                            <span className="font-medium text-slate-600 dark:text-slate-400">
+                              +{rupiah(addon.price_per_day)}/hari
+                            </span>
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
-                {/* Kalkulasi Biaya Realtime */}
+                {/* Estimasi Biaya */}
                 {days > 0 && (
-                  <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100 space-y-2 text-xs">
-                    <div className="flex justify-between text-slate-600">
-                      <span>Durasi Pemakaian:</span>
-                      <span className="font-bold text-slate-800">{days} Hari</span>
+                  <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-900/20 p-4 border border-blue-200/80 dark:border-blue-500/30 space-y-2 text-xs">
+                    <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                      <span>Durasi Sewa:</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100">{days} hari</span>
                     </div>
-                    <div className="flex justify-between text-slate-600">
+                    <div className="flex justify-between text-slate-600 dark:text-slate-300">
                       <span>Tarif Dasar Armada:</span>
                       <span>{rupiah(vehicle.daily_rate * days)}</span>
                     </div>
                     {form.addons.length > 0 && (
-                      <div className="flex justify-between text-slate-600">
-                        <span>Tambahan Add-on:</span>
+                      <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                        <span>Layanan Tambahan:</span>
                         <span>
-                          {rupiah(estimate - vehicle.daily_rate * days)}
+                          {rupiah(
+                            (pricePerDay(vehicle, form.addons, addons) -
+                              vehicle.daily_rate) *
+                              days
+                          )}
                         </span>
                       </div>
                     )}
-                    <div className="flex justify-between border-t border-slate-200/80 pt-2 text-sm font-black text-teal-900">
-                      <span>Estimasi Subtotal:</span>
-                      <span className="text-base text-teal-800">{rupiah(estimate)}</span>
+                    <div className="border-t border-blue-200/80 dark:border-blue-500/20 pt-2 flex justify-between items-baseline font-bold">
+                      <span className="text-blue-950 dark:text-blue-200">Estimasi Total:</span>
+                      <span className="text-base text-blue-600 dark:text-blue-400 font-black">
+                        {rupiah(estimate)}
+                      </span>
                     </div>
                   </div>
                 )}
 
                 {formError && (
-                  <p className="rounded-lg bg-rose-50 p-2.5 text-xs text-rose-800 font-semibold border border-rose-200">
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 p-3 text-xs font-semibold text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40">
                     {formError}
-                  </p>
+                  </div>
                 )}
 
                 <button
                   type="submit"
-                  disabled={bookedDatesLoading || conflictingDates.length > 0}
-                  className="w-full rounded-xl bg-teal-800 py-3.5 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition disabled:opacity-40 flex items-center justify-center gap-2"
+                  disabled={conflictingDates.length > 0}
+                  className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-md shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed transition transform active:scale-[0.99]"
                 >
-                  <span>🛒</span>
-                  <span>Tambah ke Keranjang Sewa</span>
+                  + Tambahkan ke Keranjang Sewa
                 </button>
               </form>
             )}

@@ -45,6 +45,7 @@ services:
       DB_DATABASE: prognet_db
       DB_USERNAME: prognet_user
       DB_PASSWORD: secret
+      PHP_CLI_SERVER_WORKERS: 4
     depends_on:
       database:
         condition: service_healthy
