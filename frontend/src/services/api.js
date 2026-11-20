@@ -61,8 +61,8 @@ const api = {
   storageUrl: (path) => {
     if (!path) return "";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    const base = baseUrl || "";
-    return `${base}/storage/${path.replace(/^\/+/, "")}`;
+    const baseOrigin = baseUrl ? baseUrl.replace(/\/api\/?$/, "") : "";
+    return `${baseOrigin}/storage/${path.replace(/^\/+/, "")}`;
   },
 };
 

@@ -35,9 +35,10 @@ class VehicleController extends Controller
         $version = Cache::get('vehicles_cache_version', 1);
         $cacheKey = "vehicles:v{$version}:" . md5(json_encode($filters) . "_page_{$page}");
 
-        $isCached = Cache::has($cacheKey);
+        $payload = Cache::get($cacheKey);
+        $isCached = $payload !== null;
 
-        $payload = Cache::remember($cacheKey, now()->addMinutes(10), function () use ($filters) {
+        if (! $isCached) {
             $query = Vehicle::query()
                 ->with('category')
                 ->withAvg('reviews as average_rating', 'rating')
@@ -93,8 +94,9 @@ class VehicleController extends Controller
             $paginated = $query->paginate($filters['per_page'] ?? 12)->withQueryString();
 
             // Ubah resource collection menjadi pure primitive array untuk aman diserialisasi
-            return VehicleResource::collection($paginated)->response()->getData(true);
-        });
+            $payload = VehicleResource::collection($paginated)->response()->getData(true);
+            Cache::put($cacheKey, $payload, now()->addMinutes(10));
+        }
 
         // Sisipkan bukti status server-side cache ke dalam meta response
         $payload['meta']['cached'] = $isCached;
