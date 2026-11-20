@@ -21,14 +21,15 @@ class CategoryController extends Controller
      */
     public function index(): JsonResponse
     {
-        $isCached = Cache::has('categories:all');
+        $categories = Cache::get('categories:all');
+        $isCached = $categories !== null;
 
-        $categories = Cache::remember('categories:all', now()->addHours(24), function () {
-            // resolve() mengubah koleksi Eloquent Model menjadi array primitif yang aman diserialisasi
-            return CategoryResource::collection(
+        if (! $isCached) {
+            $categories = CategoryResource::collection(
                 Category::withCount('vehicles')->orderBy('id')->get()
             )->resolve();
-        });
+            Cache::put('categories:all', $categories, now()->addHours(24));
+        }
 
         return response()->json([
             'data' => $categories,
@@ -37,7 +38,8 @@ class CategoryController extends Controller
                 'cache_source' => $isCached ? 'server_cache' : 'database_query',
                 'ttl' => '24 hours',
             ],
-        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS');
+        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS')
+          ->header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     }
 
     /**

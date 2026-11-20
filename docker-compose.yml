@@ -32,6 +32,7 @@ services:
       dockerfile: Dockerfile
     container_name: prognet_backend
     restart: unless-stopped
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
     ports:
       - "8000:8000"
     volumes:
@@ -45,6 +46,7 @@ services:
       DB_DATABASE: prognet_db
       DB_USERNAME: prognet_user
       DB_PASSWORD: secret
+      PHP_CLI_SERVER_WORKERS: 4
     depends_on:
       database:
         condition: service_healthy
@@ -66,7 +68,7 @@ services:
       - ./frontend:/app
       - /app/node_modules
     environment:
-      - VITE_API_URL=
+      - VITE_API_URL=http://localhost:8000/api
       - VITE_BACKEND_URL=http://backend:8000
     depends_on:
       - backend

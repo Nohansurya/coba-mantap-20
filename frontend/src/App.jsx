@@ -1,5 +1,6 @@
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
+import AdminLayout from "./components/AdminLayout";
 import Cart from "./pages/Cart";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -17,8 +18,8 @@ import AdminReturns from "./pages/AdminReturns";
 export default function App() {
   return (
     <Routes>
+      {/* 1. Halaman Publik & Pelanggan (Customer Storefront Layout) */}
       <Route element={<Layout />}>
-        {/* Halaman Utama & Katalog Armada */}
         <Route path="/" element={<Home />} />
         <Route path="/vehicles" element={<Vehicles />} />
         <Route path="/vehicles/:id" element={<VehicleDetail />} />
@@ -30,16 +31,19 @@ export default function App() {
         <Route path="/rentals" element={<Rentals />} />
         <Route path="/rentals/:id" element={<RentalDetail />} />
 
-        {/* Panel Khusus Administrator */}
-        <Route path="/admin/rentals" element={<AdminRentals />} />
-        <Route path="/admin/returns" element={<AdminReturns />} />
-        <Route path="/admin/payments" element={<AdminPayments />} />
-        <Route path="/admin/vehicles" element={<AdminVehicles />} />
-        <Route path="/admin/categories" element={<AdminCategories />} />
-
         {/* Autentikasi Pengguna */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+      </Route>
+
+      {/* 2. Panel Khusus Administrator (Standalone Sidebar Layout - Vuexy Style) */}
+      <Route path="/admin" element={<AdminLayout />}>
+        <Route index element={<Navigate to="/admin/vehicles" replace />} />
+        <Route path="vehicles" element={<AdminVehicles />} />
+        <Route path="categories" element={<AdminCategories />} />
+        <Route path="payments" element={<AdminPayments />} />
+        <Route path="rentals" element={<AdminRentals />} />
+        <Route path="returns" element={<AdminReturns />} />
       </Route>
     </Routes>
   );

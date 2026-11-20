@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Field from "../components/Field";
 import { useAuth } from "../context/useAuth";
 import { extractErrors } from "../services/api";
+import { IconUserPlus } from "../components/Icons";
 
 export default function Register() {
   const { register } = useAuth();
@@ -19,7 +20,7 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   const update = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-  const fieldError = (name) => error?.errors[name]?.[0];
+  const fieldError = (name) => error?.errors?.[name]?.[0];
 
   const submit = async (e) => {
     e.preventDefault();
@@ -36,22 +37,22 @@ export default function Register() {
   };
 
   return (
-    <div className="mx-auto max-w-lg py-8">
-      <div className="rounded-3xl border border-slate-200/90 bg-white p-8 shadow-xl space-y-6">
+    <div className="mx-auto max-w-lg py-8 text-slate-800 dark:text-slate-100">
+      <div className="rounded-3xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1E293B] p-8 shadow-xl space-y-6">
         <div className="text-center space-y-1">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-2xl">
-            📝
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
+            <IconUserPlus className="w-6 h-6" />
           </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             Registrasi Akun Penyewa
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Daftar akun untuk kemudahan booking armada dan pencatatan transaksi sewa.
           </p>
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 font-semibold">
+          <div className="rounded-xl border border-rose-200 dark:border-rose-800/40 bg-rose-50 dark:bg-rose-950/40 p-3.5 text-xs text-rose-800 dark:text-rose-300 font-semibold">
             {error.message}
           </div>
         )}
@@ -123,7 +124,7 @@ export default function Register() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-teal-800 py-3.5 text-xs font-bold text-white shadow-md hover:bg-teal-900 transition disabled:opacity-60 flex items-center justify-center gap-2"
+            className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 py-3.5 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition disabled:opacity-60 flex items-center justify-center gap-2"
           >
             {busy ? (
               <>
@@ -136,9 +137,9 @@ export default function Register() {
           </button>
         </form>
 
-        <div className="border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
+        <div className="border-t border-slate-100 dark:border-white/10 pt-4 text-center text-xs text-slate-500 dark:text-slate-400">
           Sudah memiliki akun?{" "}
-          <Link to="/login" className="font-bold text-teal-800 hover:underline">
+          <Link to="/login" className="font-bold text-blue-600 dark:text-blue-400 hover:underline">
             Masuk ke Akun
           </Link>
         </div>

@@ -46,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
 // ===== Khusus admin =====
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
     // [Anggota 1] CRUD kendaraan
+    Route::get('/vehicles/summary', [VehicleController::class, 'adminSummary']);
     Route::get('/vehicles', [VehicleController::class, 'adminIndex']);
     Route::post('/vehicles', [VehicleController::class, 'store']);
     Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update']);
