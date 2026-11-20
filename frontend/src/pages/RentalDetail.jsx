@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import PaymentModal from "../components/PaymentModal";
 import ReturnModal from "../components/ReturnModal";
+import ReviewModal from "../components/ReviewModal";
 import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import api, { extractErrors } from "../services/api";
 import { cancelRental, getCachedRental, getRental, handoverRental } from "../services/rentalService";
@@ -23,7 +24,9 @@ import {
   IconCheck,
   IconX,
   IconClock,
+  IconStar,
 } from "../components/Icons";
+import { IconEdit } from "../components/AdminIcons";
 
 export default function RentalDetail() {
   const { id } = useParams();
@@ -44,6 +47,9 @@ export default function RentalDetail() {
 
   // Modal Pengembalian Unit Khusus Admin
   const [returnTargetItem, setReturnTargetItem] = useState(null);
+
+  // Modal Ulasan Armada
+  const [reviewTarget, setReviewTarget] = useState(null); // { vehicle, rentalItem, existingReview }
 
   // State Handover Khusus Admin
   const [handoverBusy, setHandoverBusy] = useState(false);
@@ -441,6 +447,54 @@ export default function RentalDetail() {
                       </div>
                     </div>
                   )}
+
+                  {/* Ulasan Armada untuk Unit Ini */}
+                  {(item.return_record || rental.status === "completed") && (
+                    <div className="mt-2 pt-2.5 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 bg-blue-50/50 dark:bg-blue-950/20 -mx-4 px-4 py-2.5 rounded-b-xl text-xs">
+                      <div className="flex items-center gap-2">
+                        <IconStar className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
+                        {item.review ? (
+                          <div>
+                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                              Ulasan Anda ({item.review.rating}/5 Bintang)
+                            </span>
+                            {item.review.comment && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
+                                &ldquo;{item.review.comment}&rdquo;
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-600 dark:text-slate-300 font-medium text-xs">
+                            Bagikan pengalaman Anda menyewa {item.vehicle?.name || "armada ini"}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReviewTarget({
+                            vehicle: item.vehicle,
+                            rentalItem: item,
+                            existingReview: item.review,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition shadow-xs self-start sm:self-auto shrink-0"
+                      >
+                        {item.review ? (
+                          <>
+                            <IconEdit className="w-3.5 h-3.5" />
+                            <span>Ubah Ulasan</span>
+                          </>
+                        ) : (
+                          <>
+                            <IconStar className="w-3.5 h-3.5 fill-white" />
+                            <span>Beri Ulasan Armada</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -723,6 +777,20 @@ export default function RentalDetail() {
           isOpen={true}
           onClose={() => setReturnTargetItem(null)}
           rentalItem={returnTargetItem}
+          onSuccess={() => {
+            fetchRental();
+          }}
+        />
+      )}
+
+      {/* Modal Ulasan Armada */}
+      {reviewTarget && (
+        <ReviewModal
+          isOpen={Boolean(reviewTarget)}
+          onClose={() => setReviewTarget(null)}
+          vehicle={reviewTarget.vehicle}
+          rentalItem={reviewTarget.rentalItem}
+          existingReview={reviewTarget.existingReview}
           onSuccess={() => {
             fetchRental();
           }}

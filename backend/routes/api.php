@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RentalController;
 use App\Http\Controllers\Api\ReturnController;
+use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\VehicleController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,11 +23,12 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 Route::get('/addons', [RentalController::class, 'addons']);
 
-// [Anggota 1] Master data publik: categories, vehicles, booked-dates
+// [Anggota 1] Master data publik: categories, vehicles, booked-dates, reviews
 Route::get('/categories', [CategoryController::class, 'index']);
 Route::get('/vehicles', [VehicleController::class, 'index']);
 Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show']);
 Route::get('/vehicles/{vehicle}/booked-dates', [VehicleController::class, 'bookedDates']);
+Route::get('/vehicles/{vehicle}/reviews', [ReviewController::class, 'index']);
 
 // ===== Harus login =====
 Route::middleware('auth:sanctum')->group(function () {
@@ -41,6 +43,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // [Anggota 2] Payments
     Route::post('/payments', [PaymentController::class, 'store']);
+
+    // [Anggota 1] Ulasan & Rating Bintang (Wajib Memiliki Akun / Login)
+    Route::post('/reviews', [ReviewController::class, 'store']);
+    Route::delete('/reviews/{review}', [ReviewController::class, 'destroy']);
 });
 
 // ===== Khusus admin =====

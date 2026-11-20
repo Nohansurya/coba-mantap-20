@@ -86,7 +86,7 @@ class RentalController extends Controller
         $this->ensureCanAccess($request, $rental);
 
         return response()->json(
-            $rental->load('user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'payments')
+            $rental->load('user', 'items.vehicle', 'items.addons', 'items.returnRecord', 'items.review', 'payments')
         );
     }
 

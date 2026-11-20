@@ -125,14 +125,42 @@ export default function AdminVehicles({ initialTab = "overview" }) {
   const filteredVehicles = useMemo(() => {
     let result = allVehicles;
 
-    // 1. Filter Kategori (mencakup slug, nama, atau id)
+    // 1. Filter Kategori (mencakup slug, nama, atau id, dengan fallback lookup master categories)
     if (categoryFilter) {
       const target = String(categoryFilter).toLowerCase().trim();
+      const targetCat = categories.find(
+        (c) =>
+          String(c.id) === target ||
+          (c.slug || "").toLowerCase() === target ||
+          (c.name || "").toLowerCase() === target
+      );
+      const targetIds = [
+        target,
+        targetCat ? String(targetCat.id) : null,
+      ].filter(Boolean);
+      const targetNames = [
+        target,
+        targetCat?.slug ? targetCat.slug.toLowerCase() : null,
+        targetCat?.name ? targetCat.name.toLowerCase() : null,
+      ].filter(Boolean);
+
       result = result.filter((v) => {
         const catSlug = (v.category?.slug || "").toLowerCase().trim();
         const catName = (v.category?.name || "").toLowerCase().trim();
         const catId = String(v.category?.id || v.category_id || "").trim();
-        return catSlug === target || catName === target || catId === target;
+
+        // Cari kategori dari master list jika relasi tidak di-embed
+        const masterCat = categories.find((c) => String(c.id) === catId);
+        const masterSlug = (masterCat?.slug || "").toLowerCase().trim();
+        const masterName = (masterCat?.name || "").toLowerCase().trim();
+
+        return (
+          targetNames.includes(catSlug) ||
+          targetNames.includes(catName) ||
+          targetIds.includes(catId) ||
+          (masterSlug && targetNames.includes(masterSlug)) ||
+          (masterName && targetNames.includes(masterName))
+        );
       });
     }
 
@@ -162,7 +190,7 @@ export default function AdminVehicles({ initialTab = "overview" }) {
     }
 
     return result;
-  }, [allVehicles, categoryFilter, statusFilter, transmissionFilter, search]);
+  }, [allVehicles, categoryFilter, statusFilter, transmissionFilter, search, categories]);
 
   // Modal State Armada (Create & Edit)
   const [modalMode, setModalMode] = useState(null); // 'create' | 'edit' | null
@@ -1119,13 +1147,19 @@ export default function AdminVehicles({ initialTab = "overview" }) {
               Semua Armada ({allVehicles.length})
             </button>
             {categories.map((c) => {
+              const cSlug = (c.slug || "").toLowerCase();
+              const cName = (c.name || "").toLowerCase();
+              const cId = String(c.id);
+              const curFilter = (categoryFilter || "").toLowerCase();
               const isActive =
-                categoryFilter.toLowerCase() === (c.slug || "").toLowerCase() ||
-                categoryFilter.toLowerCase() === (c.name || "").toLowerCase();
+                curFilter === cSlug ||
+                curFilter === cName ||
+                String(categoryFilter) === cId;
               const count = allVehicles.filter(
                 (v) =>
-                  v.category?.slug?.toLowerCase() === (c.slug || "").toLowerCase() ||
-                  v.category?.name?.toLowerCase() === (c.name || "").toLowerCase()
+                  (v.category?.slug || "").toLowerCase() === cSlug ||
+                  (v.category?.name || "").toLowerCase() === cName ||
+                  String(v.category?.id || v.category_id || "") === cId
               ).length;
 
               return (
