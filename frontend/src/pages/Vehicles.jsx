@@ -1,170 +1,99 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import VehicleCard from "../components/VehicleCard";
-import {
-  getCachedVehicles,
-  getCategories,
-  getVehicles,
-  prefetchVehicle,
-} from "../services/vehicleService";
-import {
-  IconSearch,
-  IconFilter,
-  IconCar,
-  IconX,
-  IconRefresh,
-  IconSparkles,
-  IconStar,
-} from "../components/Icons";
+import { getCategories, getVehicles } from "../services/vehicleService";
+import { IconSearch, IconCar, IconX, IconRefresh } from "../components/Icons";
 
 const ITEMS_PER_PAGE = 9;
 
 export default function Vehicles() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const categoryFromUrl = searchParams.get("category") || "";
+  const category = searchParams.get("category") || "";
 
-  const initialCached = getCachedVehicles({ per_page: 50 });
-  const [allVehicles, setAllVehicles] = useState(() => initialCached?.vehicles ?? []);
+  const [vehicles, setVehicles] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [category, setCategory] = useState(categoryFromUrl);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [minRating, setMinRating] = useState("");
   const [sort, setSort] = useState("");
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(() => !initialCached || !initialCached.vehicles?.length);
+  const [prevCategory, setPrevCategory] = useState(category);
+  const [fetchedKey, setFetchedKey] = useState(null);
   const [error, setError] = useState(null);
 
-  // 1. Fetch categories upfront on mount
-  useEffect(() => {
-    getCategories()
-      .then((data) => setCategories(data || []))
-      .catch(() => {});
-  }, []);
+  // Reset halaman ke 1 ketika kategori URL berubah (mis. klik dari Sidebar)
+  if (prevCategory !== category) {
+    setPrevCategory(category);
+    setPage(1);
+  }
 
-  // 2. Fetch all vehicles for instant client filtering (just like Admin)
+  // 1. Fetch master kategori untuk pill filter & jumlah total per kategori
   useEffect(() => {
     let active = true;
-    getVehicles({ per_page: 50 })
-      .then(({ vehicles: results }) => {
-        if (!active) return;
-        setAllVehicles(results || []);
-        if (Array.isArray(results)) {
-          results.slice(0, 6).forEach((v) => {
-            if (v?.id) prefetchVehicle(v.id);
-          });
-        }
+    getCategories()
+      .then((data) => {
+        if (active) setCategories(data || []);
       })
-      .catch(() => {
-        if (active && (!allVehicles || allVehicles.length === 0)) {
-          setError("Gagal memuat katalog armada. Silakan muat ulang halaman.");
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  // 3. Sync category from URL parameter
+  // 2. Debounce kata kunci pencarian (300ms) agar tidak menembak backend di setiap ketukan
   useEffect(() => {
-    if (categoryFromUrl !== category) {
-      setCategory(categoryFromUrl);
+    const trimmed = search.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
       setPage(1);
-    }
-  }, [categoryFromUrl]);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
 
-  // 4. Instant client-side filtering via useMemo (0ms delay, no reload)
-  const filteredVehicles = useMemo(() => {
-    let result = allVehicles;
+  const requestKey = JSON.stringify({
+    category,
+    q: debouncedSearch,
+    status,
+    sort,
+    page,
+  });
+  const isFetching = fetchedKey !== requestKey;
 
-    // Filter Kategori (mencakup slug, nama, atau id, dengan fallback master categories)
-    if (category) {
-      const target = String(category).toLowerCase().trim();
-      const targetCat = categories.find(
-        (c) =>
-          String(c.id) === target ||
-          (c.slug || "").toLowerCase() === target ||
-          (c.name || "").toLowerCase() === target
-      );
-      const targetIds = [target, targetCat ? String(targetCat.id) : null].filter(Boolean);
-      const targetNames = [
-        target,
-        targetCat?.slug ? targetCat.slug.toLowerCase() : null,
-        targetCat?.name ? targetCat.name.toLowerCase() : null,
-      ].filter(Boolean);
+  // 3. Fetch katalog armada langsung dari backend sesuai filter & halaman aktif
+  useEffect(() => {
+    let active = true;
 
-      result = result.filter((v) => {
-        const catSlug = (v.category?.slug || "").toLowerCase().trim();
-        const catName = (v.category?.name || "").toLowerCase().trim();
-        const catId = String(v.category?.id || v.category_id || "").trim();
-
-        const masterCat = categories.find((c) => String(c.id) === catId);
-        const masterSlug = (masterCat?.slug || "").toLowerCase().trim();
-        const masterName = (masterCat?.name || "").toLowerCase().trim();
-
-        return (
-          targetNames.includes(catSlug) ||
-          targetNames.includes(catName) ||
-          targetIds.includes(catId) ||
-          (masterSlug && targetNames.includes(masterSlug)) ||
-          (masterName && targetNames.includes(masterName))
-        );
+    getVehicles({
+      category: category || undefined,
+      q: debouncedSearch || undefined,
+      status: status || undefined,
+      sort: sort || undefined,
+      page,
+      per_page: ITEMS_PER_PAGE,
+    })
+      .then((res) => {
+        if (!active) return;
+        setVehicles(res.vehicles || []);
+        setMeta(res.meta || null);
+        setError(null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setError("Gagal memuat katalog armada. Silakan muat ulang halaman.");
+      })
+      .finally(() => {
+        if (!active) return;
+        setFetchedKey(requestKey);
       });
-    }
 
-    // Filter Pencarian Teks
-    if (search.trim()) {
-      const q = search.toLowerCase().trim();
-      result = result.filter(
-        (v) =>
-          v.name?.toLowerCase().includes(q) ||
-          v.license_plate?.toLowerCase().includes(q) ||
-          v.category?.name?.toLowerCase().includes(q)
-      );
-    }
-
-    // Filter Status
-    if (status) {
-      result = result.filter((v) => v.status === status);
-    }
-
-    // Filter Rating Minimum
-    if (minRating) {
-      const min = Number(minRating);
-      result = result.filter(
-        (v) => Number(v.average_rating ?? 5.0) >= min
-      );
-    }
-
-    // Pengurutan (Sorting)
-    if (sort === "price_asc") {
-      result = [...result].sort((a, b) => Number(a.daily_rate) - Number(b.daily_rate));
-    } else if (sort === "price_desc") {
-      result = [...result].sort((a, b) => Number(b.daily_rate) - Number(a.daily_rate));
-    } else if (sort === "name") {
-      result = [...result].sort((a, b) => a.name.localeCompare(b.name));
-    } else if (sort === "rating") {
-      result = [...result].sort(
-        (a, b) => Number(b.average_rating ?? 5.0) - Number(a.average_rating ?? 5.0)
-      );
-    }
-
-    return result;
-  }, [allVehicles, category, search, status, minRating, sort, categories]);
-
-  // Pagination calculation
-  const totalPages = Math.ceil(filteredVehicles.length / ITEMS_PER_PAGE) || 1;
-  const paginatedVehicles = useMemo(() => {
-    const start = (page - 1) * ITEMS_PER_PAGE;
-    return filteredVehicles.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredVehicles, page]);
+    return () => {
+      active = false;
+    };
+  }, [category, debouncedSearch, status, sort, page, requestKey]);
 
   const selectCategory = (val) => {
-    setCategory(val);
     setPage(1);
     const newParams = new URLSearchParams(searchParams);
     if (val) {
@@ -176,18 +105,23 @@ export default function Vehicles() {
   };
 
   const resetFilters = () => {
-    setCategory("");
     setSearch("");
+    setDebouncedSearch("");
     setStatus("");
-    setMinRating("");
     setSort("");
     setPage(1);
     setSearchParams(new URLSearchParams(), { replace: true });
   };
 
-  const hasActiveFilters = Boolean(
-    category || search || status || minRating || sort
-  );
+  const hasActiveFilters = Boolean(category || search || status || sort);
+  const totalPages = meta?.last_page ?? 1;
+  const totalMatched = meta?.total ?? vehicles.length;
+  const totalAllVehicles =
+    categories.length > 0
+      ? categories.reduce((sum, c) => sum + Number(c.vehicles_count ?? 0), 0)
+      : totalMatched;
+
+  const showSkeleton = isFetching && vehicles.length === 0;
 
   return (
     <div className="space-y-6 text-slate-800 dark:text-slate-100">
@@ -201,18 +135,18 @@ export default function Vehicles() {
         </p>
       </div>
 
-      {/* Quick Category Pills (Instan & Interaktif seperti Admin) */}
+      {/* Quick Category Pills (Filter langsung ke Backend API) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         <button
           type="button"
           onClick={() => selectCategory("")}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
             !category
               ? "bg-blue-600 text-white shadow-sm shadow-blue-500/25"
               : "bg-white dark:bg-[#1E293B] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-blue-400"
           }`}
         >
-          Semua Armada ({allVehicles.length})
+          Semua Armada ({totalAllVehicles})
         </button>
         {categories.map((c) => {
           const cSlug = (c.slug || "").toLowerCase();
@@ -220,22 +154,14 @@ export default function Vehicles() {
           const cId = String(c.id);
           const curCat = (category || "").toLowerCase();
           const isActive =
-            curCat === cSlug ||
-            curCat === cName ||
-            curCat === cId;
-          const count = allVehicles.filter(
-            (v) =>
-              (v.category?.slug || "").toLowerCase() === cSlug ||
-              (v.category?.name || "").toLowerCase() === cName ||
-              String(v.category?.id || v.category_id || "") === cId
-          ).length;
+            curCat === cSlug || curCat === cName || curCat === cId;
 
           return (
             <button
               key={c.id}
               type="button"
               onClick={() => selectCategory(c.slug)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
                 isActive
                   ? "bg-blue-600 text-white shadow-sm shadow-blue-500/25"
                   : "bg-white dark:bg-[#1E293B] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-blue-400"
@@ -249,7 +175,7 @@ export default function Vehicles() {
                     : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                 }`}
               >
-                {count}
+                {Number(c.vehicles_count ?? 0)}
               </span>
             </button>
           );
@@ -267,12 +193,9 @@ export default function Vehicles() {
             <input
               type="search"
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Cari armada (Avanza, Fortuner, Brio)..."
-              aria-label="Cari nama kendaraan"
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari armada (Avanza, Fortuner, plat nomor)..."
+              aria-label="Cari nama atau plat kendaraan"
               className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800/70 pl-9 pr-3 py-2 text-xs text-[#1E293B] dark:text-[#F1F5F9] focus:bg-white dark:focus:bg-slate-800 focus:outline-2 focus:outline-blue-500 transition"
             />
           </div>
@@ -334,18 +257,21 @@ export default function Vehicles() {
 
         {/* Quick Filter Info & Reset Button */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-white/10 text-xs">
-          <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
             <span>
-              Menampilkan <strong>{filteredVehicles.length}</strong> dari{" "}
-              <strong>{allVehicles.length}</strong> unit armada
+              Menampilkan <strong>{vehicles.length}</strong> dari{" "}
+              <strong>{totalMatched}</strong> unit armada
             </span>
+            {isFetching && !showSkeleton && (
+              <IconRefresh className="w-3.5 h-3.5 animate-spin text-blue-500" />
+            )}
           </div>
 
           {hasActiveFilters && (
             <button
               type="button"
               onClick={resetFilters}
-              className="font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1"
+              className="font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
             >
               <span>Reset Semua Filter</span>
               <IconX className="w-3.5 h-3.5" />
@@ -361,7 +287,7 @@ export default function Vehicles() {
       )}
 
       {/* Loading Skeleton Cards */}
-      {loading && (
+      {showSkeleton && (
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
@@ -381,7 +307,7 @@ export default function Vehicles() {
       )}
 
       {/* Empty State */}
-      {!loading && !error && filteredVehicles.length === 0 && (
+      {!showSkeleton && !error && vehicles.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-300 dark:border-white/10 bg-white dark:bg-[#1E293B] p-12 text-center text-[#1E293B] dark:text-[#F1F5F9] space-y-3">
           <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
             <IconCar className="w-6 h-6" />
@@ -395,7 +321,7 @@ export default function Vehicles() {
           <button
             type="button"
             onClick={resetFilters}
-            className="mt-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 px-4 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition"
+            className="mt-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 px-4 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition cursor-pointer"
           >
             Tampilkan Semua Armada
           </button>
@@ -403,9 +329,13 @@ export default function Vehicles() {
       )}
 
       {/* Vehicles Grid */}
-      {!loading && !error && paginatedVehicles.length > 0 && (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {paginatedVehicles.map((v) => (
+      {!showSkeleton && !error && vehicles.length > 0 && (
+        <div
+          className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-3 transition-opacity duration-150 ${
+            isFetching ? "opacity-60 pointer-events-none" : "opacity-100"
+          }`}
+        >
+          {vehicles.map((v) => (
             <VehicleCard key={v.id} vehicle={v} />
           ))}
         </div>
@@ -420,19 +350,19 @@ export default function Vehicles() {
           <button
             type="button"
             onClick={() => setPage((current) => Math.max(1, current - 1))}
-            disabled={page <= 1}
-            className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 transition shadow-2xs"
+            disabled={page <= 1 || isFetching}
+            className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 transition shadow-2xs cursor-pointer"
           >
             ← Sebelumnya
           </button>
           <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">
-            Halaman {page} dari {totalPages}
+            Halaman {meta?.current_page ?? page} dari {totalPages}
           </span>
           <button
             type="button"
             onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-            disabled={page >= totalPages}
-            className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 transition shadow-2xs"
+            disabled={page >= totalPages || isFetching}
+            className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 transition shadow-2xs cursor-pointer"
           >
             Berikutnya →
           </button>

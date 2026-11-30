@@ -6,7 +6,7 @@ import ReturnModal from "../components/ReturnModal";
 import ReviewModal from "../components/ReviewModal";
 import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import api, { extractErrors } from "../services/api";
-import { cancelRental, getCachedRental, getRental, handoverRental } from "../services/rentalService";
+import { cancelRental, getRental, handoverRental } from "../services/rentalService";
 import { rupiah } from "../utils/format";
 import {
   IconShield,
@@ -31,8 +31,8 @@ import { IconEdit } from "../components/AdminIcons";
 export default function RentalDetail() {
   const { id } = useParams();
   const { user } = useAuth();
-  const [rental, setRental] = useState(() => getCachedRental(id) || null);
-  const [loading, setLoading] = useState(() => !getCachedRental(id));
+  const [rental, setRental] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState(null);
@@ -58,20 +58,15 @@ export default function RentalDetail() {
 
   const fetchRental = useCallback(async () => {
     try {
-      if (!getCachedRental(id)) {
-        setLoading(true);
-      }
       setError(null);
       const data = await getRental(id);
       setRental(data);
     } catch (err) {
-      if (!getCachedRental(id)) {
-        setError(
-          err.response?.status === 404
-            ? "Invoice pesanan tidak ditemukan atau Anda tidak memiliki akses."
-            : "Gagal memuat invoice pesanan. Silakan muat ulang halaman."
-        );
-      }
+      setError(
+        err.response?.status === 404
+          ? "Invoice pesanan tidak ditemukan atau Anda tidak memiliki akses."
+          : "Gagal memuat invoice pesanan. Silakan muat ulang halaman."
+      );
     } finally {
       setLoading(false);
     }
@@ -157,26 +152,21 @@ export default function RentalDetail() {
   const settlementPayment = payments.find((p) => p.payment_type === "settlement");
   const isSettlementPending = settlementPayment?.status === "pending";
 
-  const totalVerifiedPaid = payments
-    .filter((p) => p.status === "verified")
+  const totalVerifiedPrincipal = payments
+    .filter((p) => p.status === "verified" && ["dp", "settlement"].includes(p.payment_type))
     .reduce((sum, p) => sum + Number(p.amount), 0);
-  const remainingSettlement = Math.max(0, grandTotal - totalVerifiedPaid);
+  const totalVerifiedFines = payments
+    .filter((p) => p.status === "verified" && p.payment_type === "fine")
+    .reduce((sum, p) => sum + Number(p.amount), 0);
+  const remainingSettlement = Math.max(0, grandTotal - totalVerifiedPrincipal);
 
   const canPayDp =
     rental.status === "pending" && (!dpPayment || isDpRejected);
-  const canPaySettlement =
-    isDpVerified && remainingSettlement > 0 && !isSettlementPending && !["cancelled", "completed"].includes(rental.status);
   const canCancel = rental.status === "pending";
 
   const openDpModal = () => {
     setModalType("dp");
     setModalAmount(dpAmount);
-    setIsModalOpen(true);
-  };
-
-  const openSettlementModal = () => {
-    setModalType("settlement");
-    setModalAmount(remainingSettlement);
     setIsModalOpen(true);
   };
 
@@ -671,13 +661,21 @@ export default function RentalDetail() {
                 <span className="font-bold text-blue-600 dark:text-blue-400">{rupiah(dpAmount)}</span>
               </div>
               <div className="flex justify-between">
-                <span>Total Terbayar (Verified):</span>
+                <span>Total Terbayar Pokok (Verified):</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                  {rupiah(totalVerifiedPaid)}
+                  {rupiah(totalVerifiedPrincipal)}
                 </span>
               </div>
+              {totalVerifiedFines > 0 && (
+                <div className="flex justify-between">
+                  <span>Total Denda Dibayar:</span>
+                  <span className="font-bold text-rose-600 dark:text-rose-400">
+                    {rupiah(totalVerifiedFines)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between border-t border-slate-100 dark:border-white/10 pt-2 text-sm font-black text-slate-900 dark:text-white">
-                <span>Sisa Tagihan:</span>
+                <span>Sisa Tagihan Sewa:</span>
                 <span className="text-blue-600 dark:text-blue-400">{rupiah(remainingSettlement)}</span>
               </div>
             </div>
@@ -701,16 +699,20 @@ export default function RentalDetail() {
                 </div>
               )}
 
-              {canPaySettlement && (
-                <button
-                  type="button"
-                  onClick={openSettlementModal}
-                  className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 py-3 text-xs font-bold text-white shadow-md shadow-emerald-500/25 transition flex items-center justify-center gap-1.5"
-                >
-                  <IconWallet className="w-4 h-4" />
-                  <span>Bayar Pelunasan ({rupiah(remainingSettlement)})</span>
-                </button>
-              )}
+              {isDpVerified &&
+                remainingSettlement > 0 &&
+                !isSettlementPending &&
+                ["approved", "active"].includes(rental.status) && (
+                  <div className="rounded-xl border border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-900/20 p-3.5 text-xs text-blue-900 dark:text-blue-200 space-y-1.5">
+                    <div className="font-bold flex items-center gap-1.5 text-blue-700 dark:text-blue-300">
+                      <IconWallet className="w-4 h-4 shrink-0" />
+                      <span>Pelunasan Wajib Saat Pengembalian</span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-blue-800 dark:text-blue-300">
+                      Sisa tagihan sebesar <strong>{rupiah(remainingSettlement)}</strong> wajib dilunasi di lokasi pengembalian saat unit dikembalikan bersama perhitungan denda (jika ada).
+                    </p>
+                  </div>
+                )}
 
               {isSettlementPending && (
                 <div className="rounded-xl border border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-900/30 p-3 text-center text-xs text-blue-900 dark:text-blue-200">

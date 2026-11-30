@@ -4,14 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Models\Rental;
 use App\Models\RentalItem;
 use App\Models\RentalReturn;
 use App\Models\Vehicle;
-use App\Support\VehicleCache;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -63,36 +62,29 @@ class ReturnController extends Controller
 
     /**
      * GET /api/admin/returns/stats
-     * Statistik agregat pengembalian & denda dengan Server-Side Caching (10 menit).
+     * Statistik agregat pengembalian & denda.
      */
     public function stats(): JsonResponse
     {
-        $stats = Cache::remember('returns:stats', now()->addMinutes(10), function () {
-            $totalReturns = RentalReturn::count();
-            $totalFines = (float) RentalReturn::sum('fine_amount');
-            $lateReturns = RentalReturn::where('late_days', '>', 0)->count();
-            $onTimeReturns = RentalReturn::where('late_days', 0)->where('fine_amount', 0)->count();
+        $totalReturns = RentalReturn::count();
+        $totalFines = (float) RentalReturn::sum('fine_amount');
+        $lateReturns = RentalReturn::where('late_days', '>', 0)->count();
+        $onTimeReturns = RentalReturn::where('late_days', 0)->where('fine_amount', 0)->count();
 
-            return [
+        return response()->json([
+            'status' => 'success',
+            'data' => [
                 'total_returns' => $totalReturns,
                 'total_fines' => $totalFines,
                 'late_returns' => $lateReturns,
                 'on_time_returns' => $onTimeReturns,
-                'cached_at' => now()->toIso8601String(),
-            ];
-        });
-
-        return response()->json([
-            'status' => 'success',
-            'cached' => true,
-            'data' => $stats,
+            ],
         ]);
     }
 
     /**
      * POST /api/admin/returns/calculate-fine
-     * Simulasi kalkulasi denda keterlambatan & kerusakan dengan Server-Side Caching.
-     * Mencegah pemborosan kalkulasi berulang untuk parameter input yang sama.
+     * Simulasi kalkulasi denda keterlambatan, kerusakan, dan rekonsiliasi sisa pelunasan sewa.
      */
     public function calculatePreview(Request $request): JsonResponse
     {
@@ -102,34 +94,29 @@ class ReturnController extends Controller
             'return_time' => 'nullable|string',
             'late_hours' => 'nullable|numeric|min:0',
             'damage_fine' => 'nullable|numeric|min:0',
+            'collect_settlement' => 'nullable|boolean',
         ]);
 
-        $returnTime = ! empty($validated['return_time']) ? $validated['return_time'] : '23:59:59';
-        $lateHours = isset($validated['late_hours']) && is_numeric($validated['late_hours']) ? (string) $validated['late_hours'] : 'auto';
-        $damageFine = isset($validated['damage_fine']) && is_numeric($validated['damage_fine']) ? (string) $validated['damage_fine'] : '0';
-
-        $cacheKey = "fine_calc:item_{$validated['rental_item_id']}:date_{$validated['return_date']}:time_{$returnTime}:late_{$lateHours}:damage_{$damageFine}";
-
-        $isCached = Cache::has($cacheKey);
-
-        $calculation = Cache::remember($cacheKey, now()->addMinutes(15), function () use ($validated) {
-            $rentalItem = RentalItem::with('vehicle')->findOrFail($validated['rental_item_id']);
-            return $this->calculateFines($rentalItem, $validated);
-        });
+        $rentalItem = RentalItem::with(['vehicle', 'rental.payments'])->findOrFail($validated['rental_item_id']);
+        $calculation = $this->calculateFines($rentalItem, $validated);
+        $reconciliation = $this->buildReconciliation(
+            $rentalItem,
+            $calculation,
+            (bool) ($validated['collect_settlement'] ?? false)
+        );
 
         return response()->json([
             'status' => 'success',
-            'cached' => $isCached,
-            'cache_key' => $cacheKey,
-            'data' => $calculation,
+            'data' => array_merge($calculation, $reconciliation),
         ]);
     }
 
     /**
      * POST /api/admin/returns
      * Memproses pengembalian unit kendaraan (bisa parsial per unit),
-     * menghitung denda keterlambatan & kerusakan, memperbarui status unit,
-     * mengembalikan status armada menjadi 'available', dan otomatis menyelesaikan
+     * menghitung denda keterlambatan & kerusakan, mewajibkan pelunasan sisa tagihan
+     * pada pengembalian terakhir (atau saat dipilih pada pengembalian parsial),
+     * mengembalikan status armada menjadi 'available', dan menyelesaikan
      * status pesanan sewa jika seluruh unit telah dikembalikan.
      */
     public function store(Request $request): JsonResponse
@@ -141,26 +128,54 @@ class ReturnController extends Controller
             'late_hours' => 'nullable|numeric|min:0',
             'damage_notes' => 'nullable|string',
             'damage_fine' => 'nullable|numeric|min:0',
+            'payment_method' => 'nullable|in:cash,transfer,qris',
             'fine_payment_method' => 'nullable|in:cash,transfer,qris',
+            'collect_settlement' => 'nullable|boolean',
+            'confirm_payment' => 'nullable|boolean',
         ]);
 
-        $rentalItem = RentalItem::with(['vehicle', 'rental'])->findOrFail($validated['rental_item_id']);
+        $result = DB::transaction(function () use ($request, $validated) {
+            $rentalItem = RentalItem::with('vehicle')
+                ->lockForUpdate()
+                ->findOrFail($validated['rental_item_id']);
 
-        if ($rentalItem->status === 'returned') {
-            throw ValidationException::withMessages([
-                'rental_item_id' => 'Unit kendaraan ini sudah dicatat telah dikembalikan sebelumnya.',
-            ]);
-        }
+            if ($rentalItem->status === 'returned') {
+                throw ValidationException::withMessages([
+                    'rental_item_id' => 'Unit kendaraan ini sudah dicatat telah dikembalikan sebelumnya.',
+                ]);
+            }
 
-        if ($rentalItem->status === 'pending') {
-            throw ValidationException::withMessages([
-                'rental_item_id' => 'Unit kendaraan belum melalui proses serah terima (handover) fisik.',
-            ]);
-        }
+            if ($rentalItem->status === 'pending') {
+                throw ValidationException::withMessages([
+                    'rental_item_id' => 'Unit kendaraan belum melalui proses serah terima (handover) fisik.',
+                ]);
+            }
 
-        $calculation = $this->calculateFines($rentalItem, $validated);
+            $rental = Rental::lockForUpdate()->findOrFail($rentalItem->rental_id);
+            $rentalItem->setRelation('rental', $rental);
 
-        $result = DB::transaction(function () use ($request, $rentalItem, $validated, $calculation) {
+            $calculation = $this->calculateFines($rentalItem, $validated);
+            $reconciliation = $this->buildReconciliation(
+                $rentalItem,
+                $calculation,
+                (bool) ($validated['collect_settlement'] ?? false)
+            );
+
+            if ($reconciliation['collect_settlement'] &&
+                $rental->payments()->where('payment_type', 'settlement')->where('status', 'pending')->exists()) {
+                throw ValidationException::withMessages([
+                    'rental_item_id' => 'Masih ada pengajuan pelunasan yang menunggu verifikasi admin.',
+                ]);
+            }
+
+            if ($reconciliation['total_payment_due'] > 0 &&
+                $request->has('confirm_payment') &&
+                ! $request->boolean('confirm_payment')) {
+                throw ValidationException::withMessages([
+                    'confirm_payment' => 'Konfirmasi penerimaan pelunasan dan denda wajib dicentang sebelum menyelesaikan pengembalian.',
+                ]);
+            }
+
             // 1. Simpan rekaman pengembalian ke tabel 'returns'
             $returnRecord = RentalReturn::create([
                 'rental_item_id' => $rentalItem->id,
@@ -176,12 +191,27 @@ class ReturnController extends Controller
             // 3. Kembalikan status fisik armada menjadi 'available'
             Vehicle::where('id', $rentalItem->vehicle_id)->update(['status' => 'available']);
 
-            // 4. Jika terdapat denda keterlambatan/kerusakan, catat transaksi pembayaran denda
+            $paymentMethod = $validated['payment_method'] ?? $validated['fine_payment_method'] ?? 'cash';
+
+            // 4. Catat pembayaran pelunasan sisa sewa (verified langsung oleh admin di lokasi pengembalian)
+            if ($reconciliation['settlement_due'] > 0) {
+                Payment::create([
+                    'rental_id' => $rental->id,
+                    'payment_type' => 'settlement',
+                    'payment_method' => $paymentMethod,
+                    'amount' => $reconciliation['settlement_due'],
+                    'payment_proof' => null,
+                    'status' => 'verified',
+                    'verified_by' => $request->user()->id,
+                ]);
+            }
+
+            // 5. Jika terdapat denda keterlambatan/kerusakan, catat transaksi pembayaran denda
             if ($calculation['total_fine'] > 0) {
                 Payment::create([
-                    'rental_id' => $rentalItem->rental_id,
+                    'rental_id' => $rental->id,
                     'payment_type' => 'fine',
-                    'payment_method' => $validated['fine_payment_method'] ?? 'cash',
+                    'payment_method' => $paymentMethod,
                     'amount' => $calculation['total_fine'],
                     'payment_proof' => null,
                     'status' => 'verified',
@@ -189,39 +219,65 @@ class ReturnController extends Controller
                 ]);
             }
 
-            // 5. Cek apakah seluruh unit sewa dalam booking ini sudah dikembalikan semua
-            $remainingActiveCount = RentalItem::where('rental_id', $rentalItem->rental_id)
-                ->where('status', '!=', 'returned')
-                ->count();
-
-            $isRentalCompleted = false;
-            if ($remainingActiveCount === 0) {
-                $rentalItem->rental->update(['status' => 'completed']);
-                $isRentalCompleted = true;
+            // 6. Jika seluruh unit sudah kembali, status pesanan otomatis selesai (completed)
+            $remainingActiveCount = $reconciliation['remaining_active_after_this'];
+            $isRentalCompleted = $reconciliation['is_final_unit'];
+            if ($isRentalCompleted) {
+                $rental->update(['status' => 'completed']);
             }
 
             return [
                 'return' => $returnRecord,
+                'calculation' => $calculation,
+                'reconciliation' => $reconciliation,
                 'remaining_active_items' => $remainingActiveCount,
                 'is_rental_completed' => $isRentalCompleted,
+                'rental_item' => $rentalItem->fresh(['vehicle', 'returnRecord']),
             ];
         });
 
-        // Invalidate Server-Side Caches
-        Cache::forget('returns:stats');
-        Cache::forget("vehicle:detail:{$rentalItem->vehicle_id}");
-        VehicleCache::bump();
-
         return response()->json([
-            'message' => 'Pengembalian unit kendaraan berhasil diproses' . ($result['is_rental_completed'] ? ' dan seluruh pesanan sewa telah selesai (completed).' : '. Masih terdapat sisa unit yang aktif.'),
-            'data' => [
-                'return' => $result['return'],
-                'calculation' => $calculation,
-                'remaining_active_items' => $result['remaining_active_items'],
-                'is_rental_completed' => $result['is_rental_completed'],
-                'rental_item' => $rentalItem->fresh(['vehicle', 'returnRecord']),
-            ],
+            'message' => 'Pengembalian unit kendaraan berhasil diproses' . ($result['is_rental_completed'] ? ' dan seluruh pesanan sewa telah lunas & selesai (completed).' : '. Masih terdapat sisa unit yang aktif.'),
+            'data' => $result,
         ], 201);
+    }
+
+    /**
+     * Menghitung rekonsiliasi sisa tagihan sewa (hanya DP & settlement verified yang mengurangi pokok)
+     * dan menentukan apakah pelunasan wajib ditagihkan pada pengembalian unit ini.
+     */
+    private function buildReconciliation(RentalItem $rentalItem, array $calculation, bool $collectSettlement = false): array
+    {
+        $rental = $rentalItem->rental;
+        $payments = $rental->payments()->get();
+
+        $grandTotal = (float) $rental->grand_total;
+        $paidPrincipal = (float) $payments
+            ->whereIn('payment_type', ['dp', 'settlement'])
+            ->where('status', 'verified')
+            ->sum('amount');
+        $remainingRentalBalance = max(0.0, round($grandTotal - $paidPrincipal, 2));
+
+        $remainingActiveAfterThis = RentalItem::where('rental_id', $rental->id)
+            ->where('status', '!=', 'returned')
+            ->where('id', '!=', $rentalItem->id)
+            ->count();
+
+        $isFinalUnit = $remainingActiveAfterThis === 0;
+        $willCollectSettlement = $remainingRentalBalance > 0 && ($isFinalUnit || $collectSettlement);
+        $settlementDue = $willCollectSettlement ? $remainingRentalBalance : 0.0;
+        $totalPaymentDue = round($settlementDue + (float) $calculation['total_fine'], 2);
+
+        return [
+            'grand_total' => $grandTotal,
+            'paid_principal' => $paidPrincipal,
+            'remaining_rental_balance' => $remainingRentalBalance,
+            'remaining_active_after_this' => $remainingActiveAfterThis,
+            'is_final_unit' => $isFinalUnit,
+            'collect_settlement' => $willCollectSettlement,
+            'settlement_due' => $settlementDue,
+            'total_payment_due' => $totalPaymentDue,
+        ];
     }
 
     /**

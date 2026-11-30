@@ -116,7 +116,7 @@ class PaymentTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['rental_id']);
     }
 
-    public function test_pelunasan_butuh_dp_terverifikasi_lalu_sisa_dihitung_server(): void
+    public function test_pelunasan_oleh_customer_ditolak_sebelum_pengembalian(): void
     {
         $customer = User::factory()->create();
         $admin = User::factory()->admin()->create();
@@ -124,22 +124,22 @@ class PaymentTest extends TestCase
 
         // belum ada DP verified -> ditolak
         $this->pay(['rental_id' => $rentalId, 'payment_type' => 'settlement', 'payment_method' => 'transfer'])
-            ->assertUnprocessable();
+            ->assertUnprocessable()->assertJsonValidationErrors(['payment_type']);
 
         $dpId = $this->pay(['rental_id' => $rentalId, 'payment_type' => 'dp', 'payment_method' => 'transfer'])->json('id');
 
         Sanctum::actingAs($admin);
         $this->putJson("/api/admin/payments/$dpId/verify")->assertOk()->assertJsonPath('status', 'verified');
 
+        // Setelah DP terverifikasi (approved) maupun saat armada sedang dipakai (active),
+        // customer tidak boleh melakukan pelunasan sendiri sebelum pengembalian di lokasi.
         Sanctum::actingAs($customer);
-        $settlement = $this->pay(['rental_id' => $rentalId, 'payment_type' => 'settlement', 'payment_method' => 'transfer']);
-        $settlement->assertCreated();
-        // 1.000.000 - DP 300.000 = 700.000
-        $this->assertEquals(700000, (float) $settlement->json('amount'));
-
-        // pelunasan pending kedua -> ditolak
         $this->pay(['rental_id' => $rentalId, 'payment_type' => 'settlement', 'payment_method' => 'transfer'])
-            ->assertUnprocessable();
+            ->assertUnprocessable()->assertJsonValidationErrors(['payment_type']);
+
+        DB::table('rentals')->where('id', $rentalId)->update(['status' => 'active']);
+        $this->pay(['rental_id' => $rentalId, 'payment_type' => 'settlement', 'payment_method' => 'transfer'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['payment_type']);
     }
 
     public function test_admin_verifikasi_dp_menyetujui_invoice(): void

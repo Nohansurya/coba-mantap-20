@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Support\VehicleCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -169,38 +167,21 @@ class HandoverTest extends TestCase
         ]])->assertForbidden();
     }
 
-    public function test_handover_membuang_cache_katalog(): void
+    public function test_handover_langsung_memperbarui_status_pada_katalog_kendaraan(): void
     {
         $d = $this->makeApprovedRental();
         $this->asAdmin();
 
-        $this->getJson('/api/vehicles')->assertHeader('X-Cache', 'MISS');
-        $this->getJson('/api/vehicles')->assertHeader('X-Cache', 'HIT');
+        $beforeStatuses = collect($this->getJson('/api/vehicles')->assertOk()->json('data'))
+            ->pluck('status')->unique()->all();
+        $this->assertSame(['available'], $beforeStatuses);
 
         $this->putJson("/api/admin/rentals/{$d['rental']}/handover", ['items' => [
             $this->checklist($d['items'][0]), $this->checklist($d['items'][1]),
         ]])->assertOk();
 
-        $response = $this->getJson('/api/vehicles')->assertHeader('X-Cache', 'MISS');
-        $statuses = collect($response->json('data'))->pluck('status')->unique()->all();
+        $statuses = collect($this->getJson('/api/vehicles')->assertOk()->json('data'))
+            ->pluck('status')->unique()->all();
         $this->assertSame(['rented'], $statuses);
-    }
-
-    public function test_vehicle_cache_bump_mengubah_versi_pada_driver_database(): void
-    {
-        // Driver 'database' (CACHE_STORE di .env/docker) mengembalikan false saat increment()
-        // pada key yang belum ada, sehingga versi tidak pernah berubah. bump() harus menanganinya.
-        config(['cache.default' => 'database']);
-        app('cache')->forgetDriver('database');
-
-        $this->assertSame(1, Cache::get(VehicleCache::VERSION_KEY, 1));
-
-        VehicleCache::bump();
-        $afterFirst = Cache::get(VehicleCache::VERSION_KEY, 1);
-        VehicleCache::bump();
-        $afterSecond = Cache::get(VehicleCache::VERSION_KEY, 1);
-
-        $this->assertGreaterThan(1, $afterFirst);
-        $this->assertGreaterThan($afterFirst, $afterSecond);
     }
 }

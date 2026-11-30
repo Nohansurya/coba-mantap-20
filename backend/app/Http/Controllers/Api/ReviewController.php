@@ -8,10 +8,8 @@ use App\Http\Resources\ReviewResource;
 use App\Models\RentalItem;
 use App\Models\Review;
 use App\Models\Vehicle;
-use App\Support\VehicleCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 class ReviewController extends Controller
@@ -64,8 +62,6 @@ class ReviewController extends Controller
                     'comment' => $validated['comment'] ?? null,
                 ]);
 
-                $this->invalidateCache($vehicleId);
-
                 return response()->json([
                     'message' => 'Ulasan Anda berhasil diperbarui.',
                     'data' => new ReviewResource($existingReview->fresh('user')),
@@ -98,8 +94,6 @@ class ReviewController extends Controller
                         'comment' => $validated['comment'] ?? null,
                     ]);
 
-                    $this->invalidateCache($vehicleId);
-
                     return response()->json([
                         'message' => 'Ulasan Anda berhasil diperbarui.',
                         'data' => new ReviewResource($existingUserReview->fresh('user')),
@@ -115,8 +109,6 @@ class ReviewController extends Controller
             'rating' => $validated['rating'],
             'comment' => $validated['comment'] ?? null,
         ]);
-
-        $this->invalidateCache($vehicleId);
 
         return response()->json([
             'message' => 'Ulasan Anda berhasil dikirim.',
@@ -136,19 +128,10 @@ class ReviewController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk menghapus ulasan ini.');
         }
 
-        $vehicleId = $review->vehicle_id;
         $review->delete();
-
-        $this->invalidateCache($vehicleId);
 
         return response()->json([
             'message' => 'Ulasan berhasil dihapus.',
         ]);
-    }
-
-    private function invalidateCache(int $vehicleId): void
-    {
-        Cache::forget("vehicle:detail:{$vehicleId}");
-        VehicleCache::bump();
     }
 }

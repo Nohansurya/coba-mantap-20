@@ -17,7 +17,7 @@ import {
   IconShield,
 } from "../components/AdminIcons";
 import { extractErrors } from "../services/api";
-import { getAdminRentals, getCachedAdminRentals } from "../services/rentalService";
+import { getAdminRentals } from "../services/rentalService";
 import HandoverChecklistSummary from "../components/HandoverChecklistSummary";
 import HandoverModal from "../components/HandoverModal";
 import ReturnModal from "../components/ReturnModal";
@@ -25,14 +25,13 @@ import { rupiah } from "../utils/format";
 
 export default function AdminRentals() {
   const { user, loading: authLoading } = useAuth();
-  const initialCached = getCachedAdminRentals("approved", 1, "");
-  const [rentals, setRentals] = useState(() => initialCached?.data ?? []);
-  const [meta, setMeta] = useState(() => initialCached ?? null);
+  const [rentals, setRentals] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [page, setPage] = useState(1);
   const [statusTab, setStatusTab] = useState("approved"); // 'today' | 'approved' | 'active' | 'late' | ''
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [loading, setLoading] = useState(() => !initialCached);
+  const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
@@ -60,14 +59,10 @@ export default function AdminRentals() {
         apiStatus = "approved"; // filter locally or via backend
       }
 
-      const cached = getCachedAdminRentals(apiStatus, page, debouncedSearch);
-      if (cached) {
-        setRentals(cached.data ?? []);
-        setMeta(cached);
-        setLoading(false);
-        setIsSyncing(true);
-      } else if (!isSilent) {
+      if (!isSilent) {
         setLoading(true);
+      } else {
+        setIsSyncing(true);
       }
 
       try {
@@ -76,9 +71,7 @@ export default function AdminRentals() {
         setRentals(data.data ?? []);
         setMeta(data);
       } catch (err) {
-        if (!cached) {
-          setError(extractErrors(err).message);
-        }
+        setError(extractErrors(err).message);
       } finally {
         setLoading(false);
         setIsSyncing(false);

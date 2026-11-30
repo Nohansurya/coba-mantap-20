@@ -7,12 +7,8 @@ import {
   createVehicle,
   deleteVehicle,
   getAdminVehicles,
-  getCachedAdminVehicles,
-  getCachedAdminVehicleSummary,
   getAdminVehicleSummary,
-  getCachedCategories,
   getCategories,
-  prefetchAdminVehicles,
   updateVehicle,
 } from "../services/vehicleService";
 import {
@@ -91,9 +87,8 @@ export default function AdminVehicles({ initialTab = "overview" }) {
   // ---------------------------------------------------------------------------
   // STATE 1: DASHBOARD / RINGKASAN ARMADA
   // ---------------------------------------------------------------------------
-  const initialSummary = getCachedAdminVehicleSummary();
-  const [summary, setSummary] = useState(() => initialSummary ?? null);
-  const [loadingSummary, setLoadingSummary] = useState(() => !initialSummary);
+  const [summary, setSummary] = useState(null);
+  const [loadingSummary, setLoadingSummary] = useState(true);
   const [isSyncingSummary, setIsSyncingSummary] = useState(false);
 
   // ---------------------------------------------------------------------------
@@ -108,18 +103,64 @@ export default function AdminVehicles({ initialTab = "overview" }) {
   );
   const [transmissionFilter, setTransmissionFilter] = useState("");
 
-  const initialInventoryFilters = { per_page: 100 };
-  const initialCachedVehicles =
-    getCachedAdminVehicles(initialInventoryFilters) ||
-    getCachedAdminVehicles({ page: 1, sort: "newest" });
-  const [allVehicles, setAllVehicles] = useState(
-    () => initialCachedVehicles?.data ?? []
-  );
-  const [meta, setMeta] = useState(() => initialCachedVehicles ?? null);
-  const [loadingVehicles, setLoadingVehicles] = useState(
-    () => !initialCachedVehicles || !initialCachedVehicles.data?.length
-  );
+  const [allVehicles, setAllVehicles] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [loadingVehicles, setLoadingVehicles] = useState(true);
   const [isSyncingVehicles, setIsSyncingVehicles] = useState(false);
+
+  // Modal State Armada (Create & Edit)
+  const [modalMode, setModalMode] = useState(null); // 'create' | 'edit' | null
+  const [selectedVehicle, setSelectedVehicle] = useState(null);
+  const [formData, setFormData] = useState({
+    name: "",
+    category_id: "",
+    license_plate: "",
+    daily_rate: "",
+    status: "available",
+    image_url: "",
+    transmission: "Matic",
+    fuel_type: "Bensin",
+    year: "2023",
+    capacity: "7 Orang",
+    odometer: "15.000 KM",
+  });
+  const [formBusy, setFormBusy] = useState(false);
+  const [formError, setFormError] = useState(null);
+
+  // Modal Delete Armada
+  const [deletingVehicle, setDeletingVehicle] = useState(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+
+  // ---------------------------------------------------------------------------
+  // STATE 3: KATEGORI KENDARAAN
+  // ---------------------------------------------------------------------------
+  const [categories, setCategories] = useState([]);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [isSyncingCategories, setIsSyncingCategories] = useState(false);
+  const [categorySearch, setCategorySearch] = useState("");
+
+  // Modal State Kategori (Create & Edit)
+  const [categoryModalMode, setCategoryModalMode] = useState(null); // 'create' | 'edit' | null
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [categoryFormData, setCategoryFormData] = useState({
+    name: "",
+    description: "",
+  });
+  const [categoryFormBusy, setCategoryFormBusy] = useState(false);
+  const [categoryFormError, setCategoryFormError] = useState(null);
+
+  // Modal Delete Kategori
+  const [deletingCategory, setDeletingCategory] = useState(null);
+  const [deleteCategoryBusy, setDeleteCategoryBusy] = useState(false);
+  const [deleteCategoryError, setDeleteCategoryError] = useState(null);
+
+  // Global Alerts
+  const [actionSuccess, setActionSuccess] = useState(null);
+  const [generalError, setGeneralError] = useState(null);
+
+  // Chart Toggle (Bar vs Spline)
+  const [chartMode, setChartMode] = useState("bars"); // 'bars' | 'spline'
 
   // Filter instan di memori klien (0ms delay, tanpa loading ulang server)
   const filteredVehicles = useMemo(() => {
@@ -192,63 +233,6 @@ export default function AdminVehicles({ initialTab = "overview" }) {
     return result;
   }, [allVehicles, categoryFilter, statusFilter, transmissionFilter, search, categories]);
 
-  // Modal State Armada (Create & Edit)
-  const [modalMode, setModalMode] = useState(null); // 'create' | 'edit' | null
-  const [selectedVehicle, setSelectedVehicle] = useState(null);
-  const [formData, setFormData] = useState({
-    name: "",
-    category_id: "",
-    license_plate: "",
-    daily_rate: "",
-    status: "available",
-    image_url: "",
-    transmission: "Matic",
-    fuel_type: "Bensin",
-    year: "2023",
-    capacity: "7 Orang",
-    odometer: "15.000 KM",
-  });
-  const [formBusy, setFormBusy] = useState(false);
-  const [formError, setFormError] = useState(null);
-
-  // Modal Delete Armada
-  const [deletingVehicle, setDeletingVehicle] = useState(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState(null);
-
-  // ---------------------------------------------------------------------------
-  // STATE 3: KATEGORI KENDARAAN
-  // ---------------------------------------------------------------------------
-  const initialCategories = getCachedCategories();
-  const [categories, setCategories] = useState(() => initialCategories ?? []);
-  const [loadingCategories, setLoadingCategories] = useState(
-    () => !initialCategories
-  );
-  const [isSyncingCategories, setIsSyncingCategories] = useState(false);
-  const [categorySearch, setCategorySearch] = useState("");
-
-  // Modal State Kategori (Create & Edit)
-  const [categoryModalMode, setCategoryModalMode] = useState(null); // 'create' | 'edit' | null
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [categoryFormData, setCategoryFormData] = useState({
-    name: "",
-    description: "",
-  });
-  const [categoryFormBusy, setCategoryFormBusy] = useState(false);
-  const [categoryFormError, setCategoryFormError] = useState(null);
-
-  // Modal Delete Kategori
-  const [deletingCategory, setDeletingCategory] = useState(null);
-  const [deleteCategoryBusy, setDeleteCategoryBusy] = useState(false);
-  const [deleteCategoryError, setDeleteCategoryError] = useState(null);
-
-  // Global Alerts
-  const [actionSuccess, setActionSuccess] = useState(null);
-  const [generalError, setGeneralError] = useState(null);
-
-  // Chart Toggle (Bar vs Spline)
-  const [chartMode, setChartMode] = useState("bars"); // 'bars' | 'spline'
-
   // Sync tab with URL
   useEffect(() => {
     if (tabFromQuery && tabFromQuery !== activeTab) {
@@ -287,46 +271,30 @@ export default function AdminVehicles({ initialTab = "overview" }) {
   }, []);
 
   // Fetch Daftar Kendaraan Master (Inventory)
-  const fetchVehiclesList = useCallback(
-    async (silent = false) => {
-      const filters = { per_page: 100 };
-      const cached = getCachedAdminVehicles(filters);
-      if (cached && !silent && allVehicles.length === 0) {
-        setAllVehicles(cached.data ?? []);
-        setMeta(cached);
-        setLoadingVehicles(false);
-        setIsSyncingVehicles(true);
-      } else if (!silent && allVehicles.length === 0) {
-        setLoadingVehicles(true);
-      } else {
-        setIsSyncingVehicles(true);
-      }
+  const fetchVehiclesList = useCallback(async (silent = false) => {
+    const filters = { per_page: 100 };
+    if (!silent) {
+      setLoadingVehicles(true);
+    } else {
+      setIsSyncingVehicles(true);
+    }
 
-      try {
-        setGeneralError(null);
-        const res = await getAdminVehicles(filters);
-        setAllVehicles(res.data ?? []);
-        setMeta(res);
-      } catch (err) {
-        if (allVehicles.length === 0) {
-          setGeneralError(extractErrors(err).message);
-        }
-      } finally {
-        setLoadingVehicles(false);
-        setIsSyncingVehicles(false);
-      }
-    },
-    [allVehicles.length]
-  );
+    try {
+      setGeneralError(null);
+      const res = await getAdminVehicles(filters);
+      setAllVehicles(res.data ?? []);
+      setMeta(res);
+    } catch (err) {
+      setGeneralError(extractErrors(err).message);
+    } finally {
+      setLoadingVehicles(false);
+      setIsSyncingVehicles(false);
+    }
+  }, []);
 
   // Fetch Kategori Armada
   const fetchCategoriesList = useCallback(async (silent = false) => {
-    const cached = getCachedCategories();
-    if (cached && !silent) {
-      setCategories(cached);
-      setLoadingCategories(false);
-      setIsSyncingCategories(true);
-    } else if (!silent) {
+    if (!silent) {
       setLoadingCategories(true);
     } else {
       setIsSyncingCategories(true);

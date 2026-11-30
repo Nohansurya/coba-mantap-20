@@ -17,8 +17,8 @@ import {
   IconClock,
 } from "../components/AdminIcons";
 import { extractErrors } from "../services/api";
-import { returnService, getCachedReturns } from "../services/returnService";
-import { getAdminRentals, getCachedAdminRentals } from "../services/rentalService";
+import { returnService } from "../services/returnService";
+import { getAdminRentals } from "../services/rentalService";
 import ReturnModal from "../components/ReturnModal";
 import { rupiah } from "../utils/format";
 
@@ -29,21 +29,19 @@ export default function AdminReturns() {
   const [activeTab, setActiveTab] = useState("active_units");
 
   // State untuk Tab 1: Unit Aktif
-  const initialActive = getCachedAdminRentals("active", 1, "");
-  const [activeRentals, setActiveRentals] = useState(() => initialActive?.data ?? []);
-  const [loadingActive, setLoadingActive] = useState(() => !initialActive);
+  const [activeRentals, setActiveRentals] = useState([]);
+  const [loadingActive, setLoadingActive] = useState(true);
   const [isSyncingActive, setIsSyncingActive] = useState(false);
 
   // State untuk Tab 2: Riwayat Pengembalian
-  const initialReturns = getCachedReturns({ page: 1, per_page: 10 });
-  const [returnsList, setReturnsList] = useState(() => initialReturns?.data ?? []);
-  const [returnsMeta, setReturnsMeta] = useState(() => initialReturns ?? null);
+  const [returnsList, setReturnsList] = useState([]);
+  const [returnsMeta, setReturnsMeta] = useState(null);
   const [returnsPage, setReturnsPage] = useState(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [loadingReturns, setLoadingReturns] = useState(() => !initialReturns);
+  const [loadingReturns, setLoadingReturns] = useState(true);
   const [isSyncingReturns, setIsSyncingReturns] = useState(false);
 
   // Modal Return
@@ -62,13 +60,10 @@ export default function AdminReturns() {
 
   // Fetch Unit Aktif (Pesanan sewa status 'active')
   const fetchActiveRentals = useCallback(async (isSilent = false) => {
-    const cached = getCachedAdminRentals("active", 1, "");
-    if (cached) {
-      setActiveRentals(cached.data ?? []);
-      setLoadingActive(false);
-      setIsSyncingActive(true);
-    } else if (!isSilent) {
+    if (!isSilent) {
       setLoadingActive(true);
+    } else {
+      setIsSyncingActive(true);
     }
 
     try {
@@ -92,13 +87,7 @@ export default function AdminReturns() {
       date_to: dateTo || undefined,
     };
 
-    const cached = getCachedReturns(params);
-    if (cached && !isSilent) {
-      setReturnsList(cached.data ?? []);
-      setReturnsMeta(cached);
-      setLoadingReturns(false);
-      setIsSyncingReturns(true);
-    } else if (!isSilent) {
+    if (!isSilent) {
       setLoadingReturns(true);
     } else {
       setIsSyncingReturns(true);
@@ -111,9 +100,7 @@ export default function AdminReturns() {
       setReturnsMeta(res);
     } catch (err) {
       console.error("Gagal mengambil riwayat pengembalian:", err);
-      if (!cached) {
-        setErrorMsg(extractErrors(err).message);
-      }
+      setErrorMsg(extractErrors(err).message);
     } finally {
       setLoadingReturns(false);
       setIsSyncingReturns(false);
@@ -161,7 +148,7 @@ export default function AdminReturns() {
       {/* Header Terpadu */}
       <AdminHeader
         title="Pengembalian & Denda (Check-Out)"
-        subtitle="Pencatatan pengembalian unit fisik, kalkulator denda keterlambatan & BBM otomatis, rekonsiliasi deposit, dan cetak invoice pengembalian."
+        subtitle="Pencatatan pengembalian unit fisik, kalkulator denda keterlambatan & kerusakan fisik, pelunasan sewa, dan cetak invoice pengembalian."
         icon={<IconRotateCcw className="w-5 h-5 text-blue-600 dark:text-blue-400" />}
         onRefresh={() => {
           fetchActiveRentals(false);
@@ -262,7 +249,7 @@ export default function AdminReturns() {
               {rupiah(totalFinesCollected)}
             </span>
             <span className="text-[11px] text-slate-400">
-              Keterlambatan jam, BBM & fisik
+              Keterlambatan jam & kerusakan fisik
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow-xs">

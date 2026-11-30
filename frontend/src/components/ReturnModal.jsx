@@ -8,8 +8,10 @@ import {
   IconX,
   IconPrinter,
   IconSparkles,
-  IconClock,
-  IconGasPump,
+  IconWallet,
+  IconBanknote,
+  IconBuilding,
+  IconQrCode,
 } from "./AdminIcons";
 import { rupiah } from "../utils/format";
 
@@ -23,16 +25,16 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
   const [manualHours, setManualHours] = useState(0);
   const [damageNotes, setDamageNotes] = useState("");
   const [damageFine, setDamageFine] = useState(0);
-  const [fuelFine, setFuelFine] = useState(0);
-  const [securityDeposit, setSecurityDeposit] = useState(500000); // Deposit Rp 500.000
+  const [collectSettlement, setCollectSettlement] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false);
 
   const [calcPreview, setCalcPreview] = useState(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Kalkulasi preview denda setiap input berubah
+  // Kalkulasi preview denda & rekonsiliasi sisa tagihan setiap input berubah
   useEffect(() => {
     if (!isOpen || !rentalItem?.id) return;
 
@@ -43,12 +45,12 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
       setErrorMsg("");
 
       try {
-        const totalDamageAndFuel = (Number(damageFine) || 0) + (Number(fuelFine) || 0);
         const payload = {
           rental_item_id: rentalItem.id,
           return_date: returnDate,
           return_time: returnTime,
-          damage_fine: totalDamageAndFuel,
+          damage_fine: Number(damageFine) || 0,
+          collect_settlement: collectSettlement,
         };
 
         if (isManualHours) {
@@ -57,10 +59,7 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
 
         const res = await returnService.calculateFine(payload);
         if (!isCancelled && res.data) {
-          setCalcPreview({
-            ...res.data,
-            cached: res.cached,
-          });
+          setCalcPreview(res.data);
         }
       } catch (err) {
         if (!isCancelled) {
@@ -85,21 +84,52 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
     isManualHours,
     manualHours,
     damageFine,
-    fuelFine,
+    collectSettlement,
   ]);
 
   if (!isOpen || !rentalItem) return null;
 
   const vehicle = rentalItem.vehicle || {};
   const rental = rentalItem.rental || {};
+  const rentalPayments = rental.payments || [];
 
-  const totalDamageAndFuel = (Number(damageFine) || 0) + (Number(fuelFine) || 0);
-  const totalFineCalculated = (calcPreview?.total_fine || 0);
-  const remainingDeposit = Math.max(0, securityDeposit - totalFineCalculated);
-  const excessToPay = Math.max(0, totalFineCalculated - securityDeposit);
+  const fallbackGrandTotal = Number(rental.grand_total) || 0;
+  const fallbackPaidPrincipal = rentalPayments
+    .filter((p) => p.status === "verified" && ["dp", "settlement"].includes(p.payment_type))
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const fallbackRemainingBalance = Math.max(0, fallbackGrandTotal - fallbackPaidPrincipal);
+  const fallbackRemainingActive = Array.isArray(rental.items)
+    ? rental.items.filter((it) => it.status !== "returned" && it.id !== rentalItem.id).length
+    : 0;
+
+  const grandTotal = Number(calcPreview?.grand_total ?? fallbackGrandTotal);
+  const paidPrincipal = Number(calcPreview?.paid_principal ?? fallbackPaidPrincipal);
+  const remainingRentalBalance = Number(
+    calcPreview?.remaining_rental_balance ?? fallbackRemainingBalance
+  );
+  const remainingActiveAfterThis = Number(
+    calcPreview?.remaining_active_after_this ?? fallbackRemainingActive
+  );
+  const isFinalUnit = calcPreview?.is_final_unit ?? remainingActiveAfterThis === 0;
+  const settlementDue = Number(
+    calcPreview?.settlement_due ??
+      (remainingRentalBalance > 0 && (isFinalUnit || collectSettlement)
+        ? remainingRentalBalance
+        : 0)
+  );
+
+  const totalFineCalculated = Number(calcPreview?.total_fine ?? 0);
+  const totalDueNow = Number(
+    calcPreview?.total_payment_due ?? settlementDue + totalFineCalculated
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (totalDueNow > 0 && !paymentConfirmed) {
+      setErrorMsg("Harap centang konfirmasi bahwa pembayaran pelunasan & denda telah diterima di lokasi.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg("");
 
@@ -109,8 +139,11 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
         return_date: returnDate,
         return_time: returnTime,
         damage_notes: damageNotes,
-        damage_fine: totalDamageAndFuel,
+        damage_fine: Number(damageFine) || 0,
+        payment_method: paymentMethod,
         fine_payment_method: paymentMethod,
+        collect_settlement: collectSettlement,
+        confirm_payment: totalDueNow > 0 ? paymentConfirmed : true,
       };
 
       if (isManualHours) {
@@ -127,6 +160,7 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
       setErrorMsg(
         err.response?.data?.message ||
           err.response?.data?.errors?.rental_item_id?.[0] ||
+          err.response?.data?.errors?.confirm_payment?.[0] ||
           "Terjadi kesalahan saat memproses pengembalian unit."
       );
     } finally {
@@ -149,14 +183,15 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
             </div>
             <div>
               <h3 className="text-base font-bold">
-                Inspeksi Pengembalian & Denda (Check-Out)
+                Inspeksi Pengembalian, Denda & Pelunasan (Check-Out)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Kalkulasi denda keterlambatan, inspeksi fisik bodi & selisih bahan bakar
+                Kalkulasi pelunasan sewa, denda keterlambatan, dan inspeksi fisik bodi
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-lg transition"
           >
@@ -268,38 +303,20 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
             )}
           </div>
 
-          {/* Denda BBM & Kerusakan Fisik */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                <IconGasPump className="w-4 h-4 text-amber-500" />
-                <span>Denda Selisih BBM (Rp)</span>
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="5000"
-                value={fuelFine}
-                onChange={(e) => setFuelFine(e.target.value)}
-                placeholder="Contoh: 50000"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Denda Kerusakan Fisik / Baret Baru (Rp)
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="5000"
-                value={damageFine}
-                onChange={(e) => setDamageFine(e.target.value)}
-                placeholder="Contoh: 150000"
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
+          {/* Denda Kerusakan Fisik */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+              Denda Kerusakan Fisik / Baret Baru (Rp)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="5000"
+              value={damageFine}
+              onChange={(e) => setDamageFine(e.target.value)}
+              placeholder="Contoh: 150000"
+              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none"
+            />
           </div>
 
           {/* Catatan Kondisi Fisik Armada */}
@@ -316,91 +333,168 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
             />
           </div>
 
-          {/* KALKULATOR DENDA OTOMATIS & PENGURANGAN DEPOSIT */}
+          {/* KALKULATOR PELUNASAN SEWA & DENDA PENGEMBALIAN */}
           <div className="border border-slate-200 dark:border-white/10 rounded-xl overflow-hidden bg-slate-50/50 dark:bg-slate-800/40">
             <div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
               <span className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                 <IconSparkles className="w-3.5 h-3.5 text-blue-500" />
-                <span>Kalkulator Denda Otomatis & Rekonsiliasi Deposit</span>
+                <span>Rekonsiliasi Pelunasan & Denda Pengembalian</span>
               </span>
               {isCalculating && (
                 <span className="text-[10px] text-blue-600 dark:text-blue-400 font-bold animate-pulse">
-                  Menghitung Denda...
+                  Menghitung...
                 </span>
               )}
             </div>
 
-            <div className="p-4 space-y-2.5 text-xs">
-              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                <span>Durasi Keterlambatan:</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">
-                  {calcPreview ? `${calcPreview.late_hours} Jam` : "-"}
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                <span>Denda Keterlambatan ({calcPreview?.tier_description || "Tepat Waktu"}):</span>
-                <span className="font-bold text-slate-900 dark:text-slate-100">
-                  {rupiah(calcPreview?.late_fine || 0)}
-                </span>
-              </div>
-
-              {Number(fuelFine) > 0 && (
+            <div className="p-4 space-y-3 text-xs">
+              {/* Rincian Pokok Sewa */}
+              <div className="space-y-1.5 pb-2.5 border-b border-dashed border-slate-200 dark:border-white/10">
                 <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                  <span>Denda Selisih BBM:</span>
-                  <span className="font-bold text-amber-600 dark:text-amber-400">
-                    {rupiah(fuelFine)}
-                  </span>
-                </div>
-              )}
-
-              {Number(damageFine) > 0 && (
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                  <span>Biaya Kerusakan Fisik:</span>
-                  <span className="font-bold text-rose-600 dark:text-rose-400">
-                    {rupiah(damageFine)}
-                  </span>
-                </div>
-              )}
-
-              {/* Total Denda */}
-              <div className="pt-2 border-t border-slate-200 dark:border-white/10 flex justify-between items-center font-bold">
-                <span>Total Akumulasi Denda:</span>
-                <span className="text-sm font-black text-rose-600 dark:text-rose-400">
-                  {rupiah(totalFineCalculated)}
-                </span>
-              </div>
-
-              {/* Rekonsiliasi Deposit Jaminan */}
-              <div className="pt-2 border-t border-dashed border-slate-200 dark:border-white/10 space-y-1.5">
-                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
-                  <span>Uang Jaminan / Deposit Penyewa:</span>
+                  <span>Total Invoice Sewa:</span>
                   <span className="font-bold text-slate-900 dark:text-slate-100">
-                    {rupiah(securityDeposit)}
+                    {rupiah(grandTotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                  <span>Sudah Dibayar (DP / Terverifikasi):</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                    - {rupiah(paidPrincipal)}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center font-bold text-slate-700 dark:text-slate-200">
+                  <span>Sisa Tagihan Sewa:</span>
+                  <span className="text-blue-600 dark:text-blue-400">
+                    {rupiah(remainingRentalBalance)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Opsi/Info Partial Return */}
+              {!isFinalUnit && remainingRentalBalance > 0 && (
+                <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 space-y-2 text-[11px] text-amber-900 dark:text-amber-200">
+                  <p>
+                    Masih terdapat <strong>{remainingActiveAfterThis} unit lain</strong> yang aktif pada invoice ini. Pelunasan penuh wajib diselesaikan saat unit terakhir kembali.
+                  </p>
+                  <label className="flex items-center gap-2 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={collectSettlement}
+                      onChange={(e) => setCollectSettlement(e.target.checked)}
+                      className="rounded text-blue-600 h-3.5 w-3.5"
+                    />
+                    <span>Sekalian lunasi sisa tagihan sewa sekarang ({rupiah(remainingRentalBalance)})</span>
+                  </label>
+                </div>
+              )}
+
+              {isFinalUnit && remainingRentalBalance > 0 && (
+                <div className="px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/40 text-[11px] font-semibold text-blue-800 dark:text-blue-300">
+                  Unit terakhir pada invoice ini: pelunasan sisa tagihan sewa wajib dibayar saat pengembalian.
+                </div>
+              )}
+
+              {/* Rincian Denda */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                  <span>Durasi Keterlambatan:</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">
+                    {calcPreview ? `${calcPreview.late_hours} Jam` : "-"}
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center font-bold text-xs">
-                  <span>
-                    {totalFineCalculated > securityDeposit
-                      ? "Sisa Tagihan Denda yang Wajib Dibayar Penyewa:"
-                      : "Sisa Deposit yang Dikembalikan ke Penyewa:"}
-                  </span>
-                  <span
-                    className={`font-black text-sm px-2 py-0.5 rounded-lg ${
-                      totalFineCalculated > securityDeposit
-                        ? "bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-400"
-                        : "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400"
-                    }`}
-                  >
-                    {totalFineCalculated > securityDeposit
-                      ? rupiah(excessToPay)
-                      : rupiah(remainingDeposit)}
+                <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                  <span>Denda Keterlambatan ({calcPreview?.tier_description || "Tepat Waktu"}):</span>
+                  <span className="font-bold text-slate-900 dark:text-slate-100">
+                    {rupiah(calcPreview?.late_fine || 0)}
                   </span>
                 </div>
+
+
+                {Number(damageFine) > 0 && (
+                  <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
+                    <span>Biaya Kerusakan Fisik:</span>
+                    <span className="font-bold text-rose-600 dark:text-rose-400">
+                      {rupiah(damageFine)}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-center font-bold text-slate-700 dark:text-slate-200">
+                  <span>Total Akumulasi Denda:</span>
+                  <span className="text-rose-600 dark:text-rose-400">
+                    {rupiah(totalFineCalculated)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Total Wajib Dibayar Saat Ini */}
+              <div className="pt-2.5 border-t border-slate-200 dark:border-white/10 flex justify-between items-center font-bold">
+                <span className="text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <IconWallet className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <span>Total Wajib Dibayar Saat Pengembalian:</span>
+                </span>
+                <span
+                  className={`font-black text-sm px-2.5 py-1 rounded-lg ${
+                    totalDueNow > 0
+                      ? "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300"
+                      : "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400"
+                  }`}
+                >
+                  {rupiah(totalDueNow)}
+                </span>
               </div>
             </div>
           </div>
+
+          {/* Metode Pembayaran & Konfirmasi Pelunasan di Lokasi */}
+          {totalDueNow > 0 && (
+            <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800/60 p-4 space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
+                  Metode Pembayaran Pelunasan & Denda di Lokasi
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: "cash", label: "Cash / Tunai", icon: IconBanknote },
+                    { id: "transfer", label: "Transfer Bank", icon: IconBuilding },
+                    { id: "qris", label: "QRIS", icon: IconQrCode },
+                  ].map((m) => {
+                    const MethodIcon = m.icon;
+                    const active = paymentMethod === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(m.id)}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                          active
+                            ? "border-blue-600 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300"
+                            : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <MethodIcon className="w-4 h-4 shrink-0" />
+                        <span>{m.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={paymentConfirmed}
+                  onChange={(e) => setPaymentConfirmed(e.target.checked)}
+                  className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 cursor-pointer"
+                />
+                <span className="text-[11px] font-semibold text-emerald-900 dark:text-emerald-200 leading-relaxed">
+                  Saya mengonfirmasi total pembayaran sebesar{" "}
+                  <strong>{rupiah(totalDueNow)}</strong> telah diterima dari penyewa di lokasi pengembalian.
+                </span>
+              </label>
+            </div>
+          )}
 
           {/* Modal Actions */}
           <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex items-center justify-between">
@@ -423,17 +517,18 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
               >
                 Batal
               </button>
-              {/* Tutup Booking & Set Unit ke Status 'Tersedia' */}
               <button
                 type="submit"
-                disabled={isSubmitting || isCalculating}
+                disabled={isSubmitting || isCalculating || (totalDueNow > 0 && !paymentConfirmed)}
                 className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/25 transition flex items-center gap-1.5 disabled:opacity-50"
               >
                 <IconCheck className="w-4 h-4" />
                 <span>
                   {isSubmitting
                     ? "Menyimpan Check-out..."
-                    : "Tutup Booking & Set Unit 'Tersedia'"}
+                    : isFinalUnit
+                    ? "Lunasi & Selesaikan Booking"
+                    : "Simpan Pengembalian Parsial"}
                 </span>
               </button>
             </div>

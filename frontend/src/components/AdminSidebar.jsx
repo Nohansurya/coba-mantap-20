@@ -14,16 +14,6 @@ import {
   IconExternalLink,
   IconLogout,
 } from "./AdminIcons";
-import {
-  prefetchAdminVehicleSummary,
-  prefetchAdminVehicles,
-  getCategories,
-} from "../services/vehicleService";
-import {
-  prefetchAdminPayments,
-  prefetchAdminRentals,
-} from "../services/rentalService";
-import { prefetchAdminReturns } from "../services/returnService";
 
 export default function AdminSidebar({ isOpen, onClose }) {
   const location = useLocation();
@@ -111,7 +101,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
               <Link
                 to="/admin/vehicles?tab=overview"
                 onClick={onClose}
-                onMouseEnter={prefetchAdminVehicleSummary}
                 style={isDashboardActive ? activeGradientStyle : {}}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-semibold transition ${
                   isDashboardActive
@@ -160,7 +149,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
                     <Link
                       to="/admin/vehicles?tab=inventory"
                       onClick={onClose}
-                      onMouseEnter={() => prefetchAdminVehicles({ page: 1, sort: "newest" })}
                       style={isUnitsActive ? activeGradientStyle : {}}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
                         isUnitsActive
@@ -175,7 +163,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
                     <Link
                       to="/admin/categories"
                       onClick={onClose}
-                      onMouseEnter={getCategories}
                       style={isCategoriesActive ? activeGradientStyle : {}}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition ${
                         isCategoriesActive
@@ -201,7 +188,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
               <Link
                 to="/admin/payments"
                 onClick={onClose}
-                onMouseEnter={() => prefetchAdminPayments("pending", 1)}
                 style={isPaymentsActive ? activeGradientStyle : {}}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-semibold transition ${
                   isPaymentsActive
@@ -228,7 +214,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
               <Link
                 to="/admin/rentals"
                 onClick={onClose}
-                onMouseEnter={() => prefetchAdminRentals("approved", 1)}
                 style={isRentalsActive ? activeGradientStyle : {}}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-semibold transition ${
                   isRentalsActive
@@ -255,7 +240,6 @@ export default function AdminSidebar({ isOpen, onClose }) {
               <Link
                 to="/admin/returns"
                 onClick={onClose}
-                onMouseEnter={() => prefetchAdminReturns({ page: 1, per_page: 10 })}
                 style={isReturnsActive ? activeGradientStyle : {}}
                 className={`flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-semibold transition ${
                   isReturnsActive

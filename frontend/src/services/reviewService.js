@@ -5,7 +5,14 @@ export const reviewService = {
    * Mengambil daftar ulasan untuk kendaraan tertentu
    */
   async getVehicleReviews(vehicleId, params = {}) {
-    const res = await api.get(`/vehicles/${vehicleId}/reviews`, { params });
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        query.set(key, String(value));
+      }
+    });
+    const qs = query.toString() ? `?${query.toString()}` : "";
+    const res = await api.get(`/vehicles/${vehicleId}/reviews${qs}`);
     return res.data;
   },
 

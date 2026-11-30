@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, Navigate } from "react-router-dom";
-import { useAuth } from "../context/useAuth";
-import { getCategories, prefetchVehicles } from "../services/vehicleService";
+import { Link } from "react-router-dom";
 import { rupiah } from "../utils/format";
 import {
   IconSparkles,
@@ -97,18 +95,8 @@ const FEATURED_SLIDES = [
 ];
 
 export default function Home() {
-  const { user } = useAuth();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
-
-  // Background Prefetch
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      prefetchVehicles({ page: 1 });
-      getCategories().catch(() => {});
-    }, 800);
-    return () => clearTimeout(timer);
-  }, []);
 
   // Autoplay Slider Carousel
   useEffect(() => {
@@ -128,11 +116,6 @@ export default function Home() {
   };
 
   const activeVehicle = FEATURED_SLIDES[currentSlide];
-
-  // Jika login sebagai Admin, arahkan langsung ke dashboard operasional
-  if (user?.role === "admin") {
-    return <Navigate to="/admin/vehicles" replace />;
-  }
 
   return (
     <div className="space-y-16 pb-12 text-slate-800 dark:text-slate-100">
@@ -206,7 +189,7 @@ export default function Home() {
                 </li>
                 <li className="flex items-start gap-2">
                   <IconCheck className="w-3.5 h-3.5 text-emerald-500 font-bold shrink-0 mt-0.5" />
-                  <span><strong>DP 30%:</strong> Pelunasan fleksibel sebelum serah terima armada.</span>
+                  <span><strong>DP 30%:</strong> Pelunasan dilakukan di lokasi saat pengembalian armada.</span>
                 </li>
               </ul>
             </div>
