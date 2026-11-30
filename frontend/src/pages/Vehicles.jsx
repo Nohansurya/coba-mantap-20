@@ -81,19 +81,37 @@ export default function Vehicles() {
   const filteredVehicles = useMemo(() => {
     let result = allVehicles;
 
-    // Filter Kategori (mencakup slug, nama, atau id)
+    // Filter Kategori (mencakup slug, nama, atau id, dengan fallback master categories)
     if (category) {
       const target = String(category).toLowerCase().trim();
+      const targetCat = categories.find(
+        (c) =>
+          String(c.id) === target ||
+          (c.slug || "").toLowerCase() === target ||
+          (c.name || "").toLowerCase() === target
+      );
+      const targetIds = [target, targetCat ? String(targetCat.id) : null].filter(Boolean);
+      const targetNames = [
+        target,
+        targetCat?.slug ? targetCat.slug.toLowerCase() : null,
+        targetCat?.name ? targetCat.name.toLowerCase() : null,
+      ].filter(Boolean);
+
       result = result.filter((v) => {
         const catSlug = (v.category?.slug || "").toLowerCase().trim();
         const catName = (v.category?.name || "").toLowerCase().trim();
         const catId = String(v.category?.id || v.category_id || "").trim();
+
+        const masterCat = categories.find((c) => String(c.id) === catId);
+        const masterSlug = (masterCat?.slug || "").toLowerCase().trim();
+        const masterName = (masterCat?.name || "").toLowerCase().trim();
+
         return (
-          catSlug === target ||
-          catName === target ||
-          catId === target ||
-          catSlug.includes(target) ||
-          catName.includes(target)
+          targetNames.includes(catSlug) ||
+          targetNames.includes(catName) ||
+          targetIds.includes(catId) ||
+          (masterSlug && targetNames.includes(masterSlug)) ||
+          (masterName && targetNames.includes(masterName))
         );
       });
     }
@@ -136,7 +154,7 @@ export default function Vehicles() {
     }
 
     return result;
-  }, [allVehicles, category, search, status, minRating, sort]);
+  }, [allVehicles, category, search, status, minRating, sort, categories]);
 
   // Pagination calculation
   const totalPages = Math.ceil(filteredVehicles.length / ITEMS_PER_PAGE) || 1;
@@ -197,13 +215,19 @@ export default function Vehicles() {
           Semua Armada ({allVehicles.length})
         </button>
         {categories.map((c) => {
+          const cSlug = (c.slug || "").toLowerCase();
+          const cName = (c.name || "").toLowerCase();
+          const cId = String(c.id);
+          const curCat = (category || "").toLowerCase();
           const isActive =
-            category.toLowerCase() === c.slug.toLowerCase() ||
-            category.toLowerCase() === c.name.toLowerCase();
+            curCat === cSlug ||
+            curCat === cName ||
+            curCat === cId;
           const count = allVehicles.filter(
             (v) =>
-              v.category?.slug?.toLowerCase() === c.slug.toLowerCase() ||
-              v.category?.name?.toLowerCase() === c.name.toLowerCase()
+              (v.category?.slug || "").toLowerCase() === cSlug ||
+              (v.category?.name || "").toLowerCase() === cName ||
+              String(v.category?.id || v.category_id || "") === cId
           ).length;
 
           return (

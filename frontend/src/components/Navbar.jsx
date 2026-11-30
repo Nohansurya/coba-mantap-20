@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
@@ -10,19 +9,20 @@ import {
   IconMoon,
   IconShield,
   IconMenu,
-  IconX,
 } from "./Icons";
 
-export default function Navbar({ onToggleSidebar }) {
+export default function Navbar({
+  onToggleSidebar,
+  isSidebarCollapsed = false,
+  isMobileSidebarOpen = false,
+}) {
   const { user, logout } = useAuth();
   const { items } = useCart();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
-    setMobileMenuOpen(false);
     navigate("/");
   };
 
@@ -36,30 +36,30 @@ export default function Navbar({ onToggleSidebar }) {
     }`;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E2E8F0] dark:border-white/10 bg-white/90 dark:bg-[#1E293B]/90 backdrop-blur-md transition-colors duration-200">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8 gap-4">
-        {/* Left: Sidebar Toggle + Brand Logo */}
-        <div className="flex items-center gap-3">
-          {/* Hamburger Menu Toggle Button */}
+    <header className="sticky top-0 z-40 h-16 border-b border-[#E2E8F0] dark:border-white/10 bg-white/95 dark:bg-[#1E293B]/95 backdrop-blur-md transition-colors duration-200">
+      <div className="h-full w-full flex items-center justify-between px-4 sm:px-6 gap-4">
+        {/* Left: Unified Sidebar Toggle (3-bar) + Brand Logo */}
+        <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={onToggleSidebar}
             aria-label="Toggle Navigation Sidebar"
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            aria-expanded={isMobileSidebarOpen || !isSidebarCollapsed}
+            title={isSidebarCollapsed ? "Perluas Sidebar" : "Kecilkan Sidebar"}
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
           >
             <IconMenu className="w-5 h-5" />
           </button>
 
-          {/* Brand Logo */}
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white shadow-md shadow-blue-500/25 transition-transform group-hover:scale-105">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white shadow-md shadow-blue-500/25 transition-transform group-hover:scale-105">
               <IconCar className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-lg sm:text-xl font-extrabold tracking-tight text-[#1E293B] dark:text-[#F1F5F9]">
+              <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#1E293B] dark:text-[#F1F5F9] block leading-none">
                 Rental<span className="text-blue-600 dark:text-blue-400">Bali</span>
               </span>
-              <span className="hidden text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 sm:block -mt-1 font-semibold">
+              <span className="hidden text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 sm:block mt-0.5 font-semibold leading-none">
                 Premium Vehicle Rental
               </span>
             </div>
@@ -102,15 +102,29 @@ export default function Navbar({ onToggleSidebar }) {
           </NavLink>
         </nav>
 
-        {/* Right: Theme Toggle & User Auth Section */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Right: Cart Shortcut (Mobile), Theme Toggle & User Auth Section */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Quick Cart Button on Mobile */}
+          <Link
+            to="/cart"
+            aria-label="Keranjang Sewa"
+            className="md:hidden relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-white/10 transition"
+          >
+            <IconShoppingBag className="w-4 h-4" />
+            {items.length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 text-white px-1 text-[9px] font-extrabold shadow-sm">
+                {items.length}
+              </span>
+            )}
+          </Link>
+
           {/* Theme Toggle Button (Light / Dark Mode) */}
           <button
             type="button"
             onClick={toggleTheme}
             title={isDark ? "Beralih ke Light Mode" : "Beralih ke Dark Mode"}
             aria-label="Toggle Theme"
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-white/10 transition relative"
+            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-white/10 transition relative cursor-pointer"
           >
             {isDark ? (
               <IconSun className="w-4 h-4 text-amber-400" />
@@ -148,7 +162,7 @@ export default function Navbar({ onToggleSidebar }) {
                 type="button"
                 onClick={handleLogout}
                 title="Keluar Sesi"
-                className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition"
+                className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition cursor-pointer"
               >
                 Keluar
               </button>
@@ -169,80 +183,8 @@ export default function Navbar({ onToggleSidebar }) {
               </Link>
             </div>
           )}
-
-          {/* Mobile Menu Hamburger */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            {mobileMenuOpen ? (
-              <IconX className="w-5 h-5" />
-            ) : (
-              <IconMenu className="w-5 h-5" />
-            )}
-          </button>
         </div>
       </div>
-
-      {/* Mobile Menu Dropdown */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-100 dark:border-white/10 bg-white dark:bg-[#1E293B] px-4 pt-2 pb-4 space-y-2 animate-fade-in text-xs">
-          <Link
-            to="/"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 font-semibold text-slate-700 dark:text-slate-200"
-          >
-            Beranda
-          </Link>
-          <Link
-            to="/vehicles"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block py-2 font-semibold text-slate-700 dark:text-slate-200"
-          >
-            Katalog Armada
-          </Link>
-          {user && (
-            <Link
-              to="/rentals"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-2 font-semibold text-slate-700 dark:text-slate-200"
-            >
-              Pesanan Saya
-            </Link>
-          )}
-          <Link
-            to="/cart"
-            onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center justify-between py-2 font-semibold text-slate-700 dark:text-slate-200"
-          >
-            <span>Keranjang Sewa</span>
-            {items.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white font-bold text-[10px]">
-                {items.length}
-              </span>
-            )}
-          </Link>
-          {isAdmin && (
-            <Link
-              to="/admin/vehicles"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block py-2 font-bold text-blue-600 dark:text-blue-400"
-            >
-              Panel Admin
-            </Link>
-          )}
-          {user && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full text-left py-2 font-semibold text-rose-600"
-            >
-              Keluar Sesi
-            </button>
-          )}
-        </div>
-      )}
     </header>
   );
 }

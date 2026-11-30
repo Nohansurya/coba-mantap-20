@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 import { getAddons, getCachedAddons } from "../services/addonService";
 import {
@@ -7,7 +8,11 @@ import {
   getCachedVehicleBookedDates,
   getVehicle,
   getVehicleBookedDates,
+  invalidateVehicleDetailCache,
+  invalidateVehiclesCache,
 } from "../services/vehicleService";
+import { reviewService } from "../services/reviewService";
+import ReviewModal from "../components/ReviewModal";
 import { rupiah } from "../utils/format";
 import { countDays, pricePerDay } from "../utils/pricing";
 import {
@@ -23,6 +28,12 @@ import {
   IconUsers,
   IconShoppingBag,
 } from "../components/Icons";
+import {
+  IconPlus,
+  IconEdit,
+  IconTrash,
+  IconUser,
+} from "../components/AdminIcons";
 
 export default function VehicleDetail() {
   const { id } = useParams();
@@ -58,6 +69,51 @@ function VehicleDetailContent({ id }) {
     end_date: "",
     addons: [],
   });
+
+  const { user } = useAuth();
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
+  const [reviewActionMsg, setReviewActionMsg] = useState(null);
+  const [isDeletingReviewId, setIsDeletingReviewId] = useState(null);
+
+  const userReview = vehicle?.reviews?.find((r) => user && r.user_id === user.id);
+
+  const handleReviewSuccess = async () => {
+    invalidateVehicleDetailCache(id);
+    invalidateVehiclesCache();
+    try {
+      const updated = await getVehicle(id);
+      setVehicle(updated);
+      setReviewActionMsg(
+        userReview
+          ? "Ulasan Anda berhasil diperbarui!"
+          : "Terima kasih! Ulasan Anda berhasil diterbitkan."
+      );
+      setTimeout(() => setReviewActionMsg(null), 4000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!window.confirm("Apakah Anda yakin ingin menghapus ulasan ini?")) return;
+    setIsDeletingReviewId(reviewId);
+    try {
+      await reviewService.deleteReview(reviewId);
+      invalidateVehicleDetailCache(id);
+      invalidateVehiclesCache();
+      const updated = await getVehicle(id);
+      setVehicle(updated);
+      setReviewActionMsg("Ulasan berhasil dihapus.");
+      setTimeout(() => setReviewActionMsg(null), 4000);
+    } catch (err) {
+      alert(
+        "Gagal menghapus ulasan: " +
+          (err.response?.data?.message || err.message)
+      );
+    } finally {
+      setIsDeletingReviewId(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -351,15 +407,85 @@ function VehicleDetailContent({ id }) {
 
           {/* Section Ulasan & Rating Bintang */}
           <div className="rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Ulasan Pelanggan
-              </h2>
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {vehicle.reviews?.length ?? vehicle.reviews_count ?? 0} ulasan terverifikasi
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-white/10 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>Ulasan Pelanggan</span>
+                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400">
+                    {vehicle.reviews?.length ?? vehicle.reviews_count ?? 0}
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Pengalaman nyata pelanggan yang telah menyewa armada ini.
+                </p>
+              </div>
+
+              {/* Action Button: Tulis / Ubah Ulasan atau Ajakan Login */}
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => setIsReviewModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white text-xs font-bold transition shadow-xs self-start sm:self-auto"
+                >
+                  {userReview ? (
+                    <>
+                      <IconEdit className="w-3.5 h-3.5" />
+                      <span>Ubah Ulasan Saya</span>
+                    </>
+                  ) : (
+                    <>
+                      <IconPlus className="w-3.5 h-3.5" />
+                      <span>Tulis Ulasan</span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <Link
+                  to="/login"
+                  state={{ from: location }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-blue-500/30 bg-blue-50/70 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-xs font-bold transition self-start sm:self-auto"
+                >
+                  <IconUser className="w-3.5 h-3.5" />
+                  <span>Masuk untuk Mengulas</span>
+                </Link>
+              )}
             </div>
 
+            {/* Banner Khusus Pengguna Tamu (Wajib Akun) */}
+            {!user && (
+              <div className="rounded-xl border border-blue-200/80 dark:border-blue-500/20 bg-gradient-to-r from-blue-50/80 to-indigo-50/40 dark:from-blue-950/20 dark:to-indigo-950/20 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-start sm:items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs shadow-blue-500/30">
+                    <IconStar className="w-4 h-4 fill-white" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-slate-800 dark:text-slate-100">
+                      Pernah Menggunakan Armada Ini?
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5">
+                      Pengguna wajib memiliki akun dan masuk (login) terlebih dahulu untuk menulis ulasan dan memberikan rating bintang.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/login"
+                  state={{ from: location }}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs whitespace-nowrap shadow-xs transition shrink-0"
+                >
+                  Masuk Sekarang →
+                </Link>
+              </div>
+            )}
+
+            {/* Banner Sukses Notifikasi Ulasan */}
+            {reviewActionMsg && (
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2 animate-fade-in">
+                <IconCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{reviewActionMsg}</span>
+              </div>
+            )}
+
+            {/* Daftar Ulasan */}
             {vehicle.reviews === undefined ? (
               <div className="space-y-3 animate-pulse py-2">
                 <div className="h-4 w-32 bg-slate-200 dark:bg-slate-800 rounded" />
@@ -367,41 +493,124 @@ function VehicleDetailContent({ id }) {
               </div>
             ) : vehicle.reviews.length > 0 ? (
               <div className="space-y-3">
-                {vehicle.reviews.map((review) => (
-                  <div
-                    key={review.id}
-                    className="rounded-xl border border-slate-100 dark:border-white/10 bg-slate-50/50 dark:bg-slate-800/50 p-4 text-xs space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {review.user_name ?? "Pelanggan Terverifikasi"}
-                      </span>
-                      <div className="flex items-center gap-1 text-amber-500">
-                        {[...Array(review.rating || 5)].map((_, i) => (<IconStar key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400 inline" />))}
-                        <span className="font-mono text-slate-700 dark:text-slate-300 ml-1">
-                          {review.rating}/5
-                        </span>
+                {vehicle.reviews.map((review) => {
+                  const isAuthor = user && review.user_id === user.id;
+                  const canDelete = user && (isAuthor || user.role === "admin");
+                  const userInitial = (review.user_name || "P").trim().charAt(0).toUpperCase();
+
+                  return (
+                    <div
+                      key={review.id}
+                      className={`rounded-xl border p-4 text-xs space-y-2 transition ${
+                        isAuthor
+                          ? "border-blue-300 dark:border-blue-500/40 bg-blue-50/30 dark:bg-blue-950/15"
+                          : "border-slate-100 dark:border-white/10 bg-slate-50/50 dark:bg-slate-800/50"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        {/* Avatar & User Info */}
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold text-xs flex items-center justify-center shrink-0">
+                            {userInitial}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900 dark:text-white">
+                                {review.user_name ?? "Pelanggan"}
+                              </span>
+                              {isAuthor && (
+                                <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">
+                                  Ulasan Anda
+                                </span>
+                              )}
+                              {review.is_verified && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300">
+                                  <IconCheck className="w-2.5 h-2.5" />
+                                  <span>Penyewa Terverifikasi</span>
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                              {new Date(review.created_at).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Rating & Actions */}
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1 text-amber-500 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1 rounded-lg border border-amber-200/60 dark:border-amber-500/20">
+                            {[...Array(review.rating || 5)].map((_, i) => (
+                              <IconStar key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400 inline" />
+                            ))}
+                            <span className="font-mono font-bold text-slate-700 dark:text-slate-300 ml-1">
+                              {review.rating}/5
+                            </span>
+                          </div>
+
+                          {/* Action Buttons for Author or Admin */}
+                          {canDelete && (
+                            <div className="flex items-center gap-1">
+                              {isAuthor && (
+                                <button
+                                  type="button"
+                                  onClick={() => setIsReviewModalOpen(true)}
+                                  title="Ubah Ulasan"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition"
+                                >
+                                  <IconEdit className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteReview(review.id)}
+                                disabled={isDeletingReviewId === review.id}
+                                title="Hapus Ulasan"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition disabled:opacity-40"
+                              >
+                                <IconTrash className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
+
+                      {review.comment && (
+                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed italic pl-10">
+                          &ldquo;{review.comment}&rdquo;
+                        </p>
+                      )}
                     </div>
-                    {review.comment && (
-                      <p className="text-slate-600 dark:text-slate-300 leading-relaxed italic">
-                        &ldquo;{review.comment}&rdquo;
-                      </p>
-                    )}
-                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
-                      {new Date(review.created_at).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
-              <p className="text-xs text-slate-500 dark:text-slate-400 italic py-2">
-                Belum ada ulasan untuk armada ini. Jadilah penyewa pertama yang memberikan ulasan!
-              </p>
+              <div className="text-center py-6 border border-dashed border-slate-200 dark:border-white/10 rounded-xl space-y-2">
+                <IconStar className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Belum ada ulasan untuk armada ini.
+                </p>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsReviewModalOpen(true)}
+                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Jadilah yang pertama memberikan ulasan!</span>
+                  </button>
+                ) : (
+                  <Link
+                    to="/login"
+                    state={{ from: location }}
+                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                  >
+                    <span>Masuk untuk menjadi yang pertama memberikan ulasan!</span>
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -562,6 +771,15 @@ function VehicleDetailContent({ id }) {
           </div>
         </div>
       </div>
+
+      {/* Modal Tulis / Edit Ulasan */}
+      <ReviewModal
+        isOpen={isReviewModalOpen}
+        onClose={() => setIsReviewModalOpen(false)}
+        vehicle={vehicle}
+        existingReview={userReview}
+        onSuccess={handleReviewSuccess}
+      />
     </div>
   );
 }

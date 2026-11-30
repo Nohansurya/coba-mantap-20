@@ -12,9 +12,13 @@ class ReviewResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'vehicle_id' => (int) $this->vehicle_id,
+            'user_id' => (int) $this->user_id,
+            'user_name' => $this->user?->name ?? 'Pengguna RentalBali',
             'rating' => (int) $this->rating,
             'comment' => $this->comment,
-            'user_name' => $this->user?->name,
+            'rental_item_id' => $this->rental_item_id ? (int) $this->rental_item_id : null,
+            'is_verified' => ! is_null($this->rental_item_id),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }
