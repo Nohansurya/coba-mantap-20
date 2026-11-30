@@ -4,7 +4,7 @@ import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 import api, { extractErrors } from "../services/api";
 import { getAddons } from "../services/addonService";
-import { getCachedVehicle, getVehicle, invalidateVehiclesCache } from "../services/vehicleService";
+import { getVehicle } from "../services/vehicleService";
 import { rupiah } from "../utils/format";
 import { countDays, estimateItem } from "../utils/pricing";
 import PaymentModal from "../components/PaymentModal";
@@ -52,18 +52,13 @@ export default function Cart() {
       const vId = item.vehicle?.id;
       if (!vId) return;
 
-      const cached = getCachedVehicle(vId);
-      if (cached) {
-        setEnrichedVehicles((prev) => ({ ...prev, [vId]: cached }));
-      } else {
-        getVehicle(vId)
-          .then((data) => {
-            if (data) {
-              setEnrichedVehicles((prev) => ({ ...prev, [vId]: data }));
-            }
-          })
-          .catch(() => {});
-      }
+      getVehicle(vId)
+        .then((data) => {
+          if (data) {
+            setEnrichedVehicles((prev) => ({ ...prev, [vId]: data }));
+          }
+        })
+        .catch(() => {});
     });
   }, [items]);
 
@@ -91,7 +86,6 @@ export default function Cart() {
       });
       setRental(res.data);
       clear();
-      invalidateVehiclesCache();
     } catch (err) {
       setError(extractErrors(err));
     } finally {
@@ -229,7 +223,7 @@ export default function Cart() {
             const subtotal = estimateItem(item, addons);
             const problems = itemErrors(errors, index);
 
-            const extra = enrichedVehicles[item.vehicle?.id] || getCachedVehicle(item.vehicle?.id);
+            const extra = enrichedVehicles[item.vehicle?.id];
             const imageUrl = item.vehicle?.image_url || extra?.image_url;
             const licensePlate = item.vehicle?.license_plate || extra?.license_plate;
 

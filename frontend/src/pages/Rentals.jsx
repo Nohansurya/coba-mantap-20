@@ -1,29 +1,21 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { getCachedRentals, getRentals } from "../services/rentalService";
+import { getRentals } from "../services/rentalService";
 import { rupiah } from "../utils/format";
 import { IconCar, IconPlus } from "../components/Icons";
 
 export default function Rentals() {
   const { user: _user } = useAuth();
-  const cached = getCachedRentals(1);
-  const [rentals, setRentals] = useState(() => cached?.data ?? []);
-  const [meta, setMeta] = useState(() => cached ?? null);
+  const [rentals, setRentals] = useState([]);
+  const [meta, setMeta] = useState(null);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(() => !cached);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let active = true;
-    const pageCached = getCachedRentals(page);
-    if (pageCached) {
-      setRentals(pageCached.data ?? []);
-      setMeta(pageCached);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
+    setLoading(true);
     setError(null);
 
     getRentals(page)
@@ -33,7 +25,7 @@ export default function Rentals() {
         setMeta(data);
       })
       .catch(() => {
-        if (active && !pageCached) {
+        if (active) {
           setError("Gagal memuat riwayat pesanan. Silakan muat ulang halaman.");
         }
       })

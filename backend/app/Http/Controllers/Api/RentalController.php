@@ -8,10 +8,8 @@ use App\Http\Requests\StoreRentalRequest;
 use App\Models\Rental;
 use App\Models\Vehicle;
 use App\Services\RentalService;
-use App\Support\VehicleCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -19,37 +17,22 @@ class RentalController extends Controller
 {
     /**
      * GET /api/addons  (publik) - daftar add-on + persentase DP untuk frontend.
-     * Menerapkan Server-Side Cache (24 jam).
      */
     public function addons(): JsonResponse
     {
-        $isCached = Cache::has('rental:addons_and_dp');
-
-        $payload = Cache::remember('rental:addons_and_dp', now()->addHours(24), function () {
-            $addons = collect(config('rental.addons'))
-                ->map(fn (array $addon, string $code) => [
-                    'code' => $code,
-                    'name' => $addon['name'],
-                    'price_per_day' => $addon['price_per_day'],
-                ])
-                ->values()
-                ->all();
-
-            return [
-                'data' => $addons,
-                'dp_percent' => config('rental.dp_percent'),
-            ];
-        });
+        $addons = collect(config('rental.addons'))
+            ->map(fn (array $addon, string $code) => [
+                'code' => $code,
+                'name' => $addon['name'],
+                'price_per_day' => $addon['price_per_day'],
+            ])
+            ->values()
+            ->all();
 
         return response()->json([
-            'data' => $payload['data'],
-            'dp_percent' => $payload['dp_percent'],
-            'meta' => [
-                'cached' => $isCached,
-                'cache_source' => $isCached ? 'server_cache' : 'config_store',
-            ],
-        ])->header('X-Cache', $isCached ? 'HIT' : 'MISS')
-          ->header('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+            'data' => $addons,
+            'dp_percent' => config('rental.dp_percent'),
+        ]);
     }
 
     /**
@@ -72,7 +55,6 @@ class RentalController extends Controller
     public function store(StoreRentalRequest $request, RentalService $service): JsonResponse
     {
         $rental = $service->checkout($request->user(), $request->validated());
-        VehicleCache::bump();
 
         return response()->json($rental, 201);
     }
@@ -104,7 +86,6 @@ class RentalController extends Controller
         }
 
         $rental->update(['status' => 'cancelled']);
-        VehicleCache::bump();
 
         return response()->json($rental->load('items.vehicle', 'items.addons', 'items.returnRecord'));
     }
@@ -191,9 +172,6 @@ class RentalController extends Controller
 
             Vehicle::whereIn('id', $items->pluck('vehicle_id'))->update(['status' => 'rented']);
         });
-
-        // Invalidate Server Cache Katalog Kendaraan
-        VehicleCache::bump();
 
         return response()->json([
             'message' => 'Serah terima armada berhasil. Status pesanan kini aktif.',

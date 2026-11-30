@@ -18,7 +18,6 @@ import {
 import api, { extractErrors } from "../services/api";
 import {
   getAdminPayments,
-  getCachedAdminPayments,
   rejectPayment,
   verifyPayment,
 } from "../services/rentalService";
@@ -26,12 +25,11 @@ import { rupiah } from "../utils/format";
 
 export default function AdminPayments() {
   const { user, loading: authLoading } = useAuth();
-  const initialCached = getCachedAdminPayments("pending", 1);
-  const [payments, setPayments] = useState(() => initialCached?.data ?? []);
+  const [payments, setPayments] = useState([]);
   const [statusTab, setStatusTab] = useState("pending"); // 'all' | 'pending' | 'verified' | 'rejected'
   const [page, setPage] = useState(1);
-  const [meta, setMeta] = useState(() => initialCached ?? null);
-  const [loading, setLoading] = useState(() => !initialCached);
+  const [meta, setMeta] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
@@ -51,14 +49,10 @@ export default function AdminPayments() {
   const fetchPayments = useCallback(
     async (isSilent = false) => {
       const apiStatus = statusTab === "all" ? "" : statusTab;
-      const cached = getCachedAdminPayments(apiStatus, page);
-      if (cached) {
-        setPayments(cached.data ?? []);
-        setMeta(cached);
-        setLoading(false);
-        setIsSyncing(true);
-      } else if (!isSilent) {
+      if (!isSilent) {
         setLoading(true);
+      } else {
+        setIsSyncing(true);
       }
 
       try {
@@ -67,9 +61,7 @@ export default function AdminPayments() {
         setPayments(data.data ?? []);
         setMeta(data);
       } catch (err) {
-        if (!cached) {
-          setError(extractErrors(err).message);
-        }
+        setError(extractErrors(err).message);
       } finally {
         setLoading(false);
         setIsSyncing(false);

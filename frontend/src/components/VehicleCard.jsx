@@ -1,21 +1,10 @@
 import { Link } from "react-router-dom";
 import { rupiah } from "../utils/format";
-import {
-  prefetchVehicle,
-  prefetchVehicleBookedDates,
-} from "../services/vehicleService";
 import { IconCar, IconStar, IconArrowRight } from "./Icons";
 
 export default function VehicleCard({ vehicle }) {
   const isMaintenance = vehicle.status === "maintenance";
   const isRented = vehicle.status === "rented";
-
-  const handlePrefetch = () => {
-    if (vehicle.id) {
-      prefetchVehicle(vehicle.id);
-      prefetchVehicleBookedDates(vehicle.id);
-    }
-  };
 
   const statusBadge = () => {
     if (isMaintenance) {
@@ -44,8 +33,6 @@ export default function VehicleCard({ vehicle }) {
 
   return (
     <div
-      onMouseEnter={handlePrefetch}
-      onFocus={handlePrefetch}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] dark:border-white/10 bg-white dark:bg-[#1E293B] shadow-[0_4px_20px_0_rgba(34,41,47,0.05)] dark:shadow-[0_4px_20px_0_rgba(0,0,0,0.35)] transition-all duration-300 hover:-translate-y-1 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 text-[#1E293B] dark:text-[#F1F5F9]"
     >
       {/* Gambar Thumbnail */}

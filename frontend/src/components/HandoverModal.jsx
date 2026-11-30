@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { extractErrors } from "../services/api";
 import { handoverRental } from "../services/rentalService";
-import { invalidateVehiclesCache } from "../services/vehicleService";
 import {
   BODY_CONDITIONS,
   FUEL_LEVELS,
@@ -82,7 +81,6 @@ export default function HandoverModal({ rental, onClose, onSuccess }) {
 
     try {
       const response = await handoverRental(rental.id, toPayload(items, checklists));
-      invalidateVehiclesCache();
       if (onSuccess) onSuccess(response);
       onClose();
     } catch (err) {

@@ -1,58 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Outlet, Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { ThemeProvider } from "../context/ThemeContext";
 import AdminSidebar from "./AdminSidebar";
 import AdminNavbar from "./AdminNavbar";
-import {
-  prefetchAdminVehicleSummary,
-  getCategories,
-} from "../services/vehicleService";
-import {
-  prefetchAdminPayments,
-  prefetchAdminRentals,
-} from "../services/rentalService";
-import {
-  prefetchAdminReturns,
-  prefetchAdminReturnStats,
-} from "../services/returnService";
 import { IconRefresh, IconShield } from "./AdminIcons";
 
 function AdminLayoutInner() {
   const { user, loading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  // Background idle warmup: setelah layout admin aktif, hangatkan data operasional secara bertahap
-  useEffect(() => {
-    if (!user || user.role !== "admin") return;
-
-    const timer = setTimeout(() => {
-      prefetchAdminVehicleSummary();
-      getCategories();
-
-      const t1 = setTimeout(() => {
-        prefetchAdminPayments("pending", 1);
-      }, 350);
-
-      const t2 = setTimeout(() => {
-        prefetchAdminRentals("approved", 1);
-        prefetchAdminRentals("active", 1);
-      }, 700);
-
-      const t3 = setTimeout(() => {
-        prefetchAdminReturns({ page: 1, per_page: 10 });
-        prefetchAdminReturnStats();
-      }, 1050);
-
-      return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-      };
-    }, 600);
-
-    return () => clearTimeout(timer);
-  }, [user]);
 
   if (loading) {
     return (

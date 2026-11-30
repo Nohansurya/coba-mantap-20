@@ -1,16 +1,7 @@
 import api from "./api";
-import {
-  getCachedCategories,
-  invalidateCategoriesCache,
-  invalidateVehiclesCache,
-} from "./vehicleService";
 
 function unwrap(res) {
   return res.data.data ?? res.data;
-}
-
-export function getCachedCategoriesList() {
-  return getCachedCategories();
 }
 
 /**
@@ -18,14 +9,7 @@ export function getCachedCategoriesList() {
  */
 export async function getCategoriesList() {
   const res = await api.get("/categories");
-  const data = unwrap(res);
-  try {
-    sessionStorage.setItem(
-      "prognet_cache_categories_all",
-      JSON.stringify({ timestamp: Date.now(), data })
-    );
-  } catch {}
-  return data;
+  return unwrap(res);
 }
 
 /**
@@ -33,8 +17,6 @@ export async function getCategoriesList() {
  */
 export async function createCategory(data) {
   const res = await api.post("/admin/categories", data);
-  invalidateCategoriesCache();
-  invalidateVehiclesCache();
   return res.data;
 }
 
@@ -43,8 +25,6 @@ export async function createCategory(data) {
  */
 export async function updateCategory(id, data) {
   const res = await api.put(`/admin/categories/${id}`, data);
-  invalidateCategoriesCache();
-  invalidateVehiclesCache();
   return res.data;
 }
 
@@ -53,7 +33,5 @@ export async function updateCategory(id, data) {
  */
 export async function deleteCategory(id) {
   const res = await api.delete(`/admin/categories/${id}`);
-  invalidateCategoriesCache();
-  invalidateVehiclesCache();
   return res.data;
 }

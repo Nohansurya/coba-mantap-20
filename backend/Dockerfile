@@ -1,7 +1,8 @@
-FROM php:8.3-cli-alpine
+FROM php:8.3-fpm-alpine
 
-# Install system dependencies and PHP extensions
+# Install system dependencies, Nginx, dan ekstensi PHP
 RUN apk add --no-cache \
+    nginx \
     git \
     curl \
     libpng-dev \
@@ -12,22 +13,31 @@ RUN apk add --no-cache \
     oniguruma-dev \
     sqlite-dev \
     linux-headers \
-    && docker-php-ext-install pdo pdo_mysql pdo_sqlite mbstring bcmath intl opcache
+    && docker-php-ext-install pdo pdo_mysql pdo_sqlite mbstring bcmath intl opcache \
+    && mkdir -p /run/nginx /var/log/nginx
 
-# Get latest Composer
+# Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 # Set working directory
 WORKDIR /var/www/html
 
-# Copy entrypoint script
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# Konfigurasi Nginx, PHP-FPM, dan batas upload PHP
+COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zzz-perf.conf
+RUN { \
+        echo "upload_max_filesize = 10M"; \
+        echo "post_max_size = 12M"; \
+    } > /usr/local/etc/php/conf.d/zz-uploads.ini
 
-# Expose Laravel development server port
+# Copy entrypoint script (konversi CRLF -> LF untuk kompatibilitas Windows)
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
+
 EXPOSE 8000
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
-# Start development server with multi-worker support
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]
+# Jalankan Nginx di foreground (PHP-FPM berjalan sebagai daemon via entrypoint)
+CMD ["nginx", "-g", "daemon off;"]

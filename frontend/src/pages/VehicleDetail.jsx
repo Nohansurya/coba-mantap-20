@@ -2,14 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
-import { getAddons, getCachedAddons } from "../services/addonService";
+import { getAddons } from "../services/addonService";
 import {
-  getCachedVehicle,
-  getCachedVehicleBookedDates,
   getVehicle,
   getVehicleBookedDates,
-  invalidateVehicleDetailCache,
-  invalidateVehiclesCache,
 } from "../services/vehicleService";
 import { reviewService } from "../services/reviewService";
 import ReviewModal from "../components/ReviewModal";
@@ -46,21 +42,15 @@ function VehicleDetailContent({ id }) {
   const location = useLocation();
   const { addItem } = useCart();
 
-  // Optimistic initial vehicle: dari state navigasi atau hybrid persistent cache
+  // Optimistic initial vehicle dari state navigasi kartu katalog
   const initialFromNav = location.state?.initialVehicle;
-  const [vehicle, setVehicle] = useState(
-    () => getCachedVehicle(id) || initialFromNav || null
-  );
+  const [vehicle, setVehicle] = useState(() => initialFromNav || null);
 
-  const [bookedDates, setBookedDates] = useState(
-    () => getCachedVehicleBookedDates(id) || []
-  );
-  const [bookedDatesLoading, setBookedDatesLoading] = useState(
-    () => !getCachedVehicleBookedDates(id)
-  );
+  const [bookedDates, setBookedDates] = useState([]);
+  const [bookedDatesLoading, setBookedDatesLoading] = useState(true);
   const [bookedDatesError, setBookedDatesError] = useState(null);
 
-  const [addons, setAddons] = useState(() => getCachedAddons()?.addons || []);
+  const [addons, setAddons] = useState([]);
 
   const [error, setError] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -78,8 +68,6 @@ function VehicleDetailContent({ id }) {
   const userReview = vehicle?.reviews?.find((r) => user && r.user_id === user.id);
 
   const handleReviewSuccess = async () => {
-    invalidateVehicleDetailCache(id);
-    invalidateVehiclesCache();
     try {
       const updated = await getVehicle(id);
       setVehicle(updated);
@@ -99,8 +87,6 @@ function VehicleDetailContent({ id }) {
     setIsDeletingReviewId(reviewId);
     try {
       await reviewService.deleteReview(reviewId);
-      invalidateVehicleDetailCache(id);
-      invalidateVehiclesCache();
       const updated = await getVehicle(id);
       setVehicle(updated);
       setReviewActionMsg("Ulasan berhasil dihapus.");

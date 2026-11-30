@@ -154,6 +154,13 @@ class PaymentController extends Controller
             $this->fail('payment_type', 'Pelunasan baru bisa diajukan setelah DP terverifikasi.');
         }
 
+        if (in_array($rental->status, ['approved', 'active'], true)) {
+            $this->fail(
+                'payment_type',
+                'Pelunasan tidak dapat dilakukan saat armada belum dikembalikan. Pelunasan wajib dilakukan di lokasi pengembalian bersama perhitungan denda (jika ada).'
+            );
+        }
+
         if ($existing->where('payment_type', 'settlement')->where('status', 'pending')->isNotEmpty()) {
             $this->fail('payment_type', 'Masih ada pelunasan yang menunggu verifikasi.');
         }

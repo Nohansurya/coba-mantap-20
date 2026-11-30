@@ -114,14 +114,11 @@ export default function TermsAndConditionsModal({
               <span>2. Kebijakan Bahan Bakar (BBM)</span>
             </h3>
             <p>
-              Kendaraan diserahkan dalam kondisi bahan bakar tercatat pada dokumen serah terima awal (indikator foto meteran bensin).
+              Kendaraan diserahkan dalam kondisi siap jalan dan kebutuhan bahan bakar selama masa pemakaian menjadi tanggung jawab penyewa.
             </p>
             <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
-                Penyewa wajib mengembalikan unit armada dengan volume indikator BBM yang setara.
-              </li>
-              <li>
-                Apabila volume bahan bakar berkurang saat dikembalikan, penyewa akan dikenakan biaya penggantian BBM sesuai harga SPBU resmi ditambah biaya jasa pengisian sebesar Rp 30.000.
+                Penyewa diimbau mengembalikan unit armada dengan bahan bakar yang cukup untuk perjalanan menuju pool tanpa dikenakan biaya tambahan bahan bakar.
               </li>
             </ul>
           </div>
@@ -197,7 +194,7 @@ export default function TermsAndConditionsModal({
                 Uang muka (DP) minimal 30% wajib dibayarkan dan diverifikasi oleh admin agar jadwal unit terkunci permanen (<em>anti-overlap</em>).
               </li>
               <li>
-                Sisa pembayaran sewa wajib dilunasi sebelum atau pada saat serah terima unit di lokasi.
+                Sisa pembayaran sewa (pelunasan) wajib dilakukan di lokasi pada saat pengembalian armada bersama kalkulasi denda keterlambatan/kerusakan (jika ada).
               </li>
             </ul>
           </div>
