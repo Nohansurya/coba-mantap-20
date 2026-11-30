@@ -81,14 +81,32 @@ export default function TermsAndConditionsModal({
           <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
             <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
               <IconClock className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>1. Batas Waktu Sewa & Formula Denda Keterlambatan</span>
+              <span>1. Jam Operasional, Pembulatan Durasi &amp; Denda Keterlambatan</span>
             </h3>
             <p>
-              Waktu pengembalian armada adalah sesuai tanggal dan jam jatuh tempo yang tertera pada invoice resmi:
+              Sistem penyewaan berbasis tanggal &amp; jam (WITA) dengan ketentuan operasional dan perhitungan tarif sebagai berikut:
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-slate-600 dark:text-slate-300">
               <li>
-                <strong>Toleransi 1 s.d. 6 Jam Pertama:</strong> Dikenakan denda keterlambatan sebesar{" "}
+                <strong>Jam Operasional Pemesanan Online:</strong> Pengambilan dan jadwal pengembalian unit saat pemesanan hanya dilayani pada pukul{" "}
+                <span className="font-bold text-blue-700 dark:text-blue-300">07:00 – 21:00 WITA</span>. Pemesanan di hari yang sama minimal dilakukan <strong>2 jam</strong> sebelum waktu pengambilan.
+              </li>
+              <li>
+                <strong>Pembulatan Tarif Durasi Sewa:</strong>
+                <ul className="list-circle pl-5 mt-1 space-y-1">
+                  <li>
+                    Sewa kurang dari 24 jam (misal 09:00 – 15:00) tetap dikenakan tarif minimal <strong>1 hari penuh (24 jam)</strong> dan bebas denda keterlambatan selama pengembalian tidak melewati 24 jam dari waktu pengambilan.
+                  </li>
+                  <li>
+                    Sewa lebih dari 24 jam yang bukan kelipatan 24 jam (misal 28 jam) otomatis dibulatkan ke atas per 24 jam (menjadi 2 hari). Batas akhir bebas denda mengikuti total hari yang dibayar (waktu ambil + jumlah hari &times; 24 jam).
+                  </li>
+                </ul>
+              </li>
+              <li>
+                <strong>Toleransi Keterlambatan 15 Menit:</strong> Keterlambatan pengembalian sampai dengan <strong>15 menit</strong> dari batas waktu bebas denda tidak dikenakan biaya. Apabila melewati 15 menit (16 – 60 menit), dibulatkan menjadi <strong>1 jam keterlambatan</strong> (begitu pula jam berikutnya dibulatkan ke atas per jam).
+              </li>
+              <li>
+                <strong>Keterlambatan 1 s.d. 6 Jam Pertama:</strong> Dikenakan denda sebesar{" "}
                 <span className="font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800/40">
                   10% per jam
                 </span>{" "}
@@ -100,9 +118,6 @@ export default function TermsAndConditionsModal({
                   1 Hari Penuh (100% Tarif Harian)
                 </span>{" "}
                 dengan pembulatan ke atas per siklus 24 jam.
-              </li>
-              <li className="text-[11px] text-slate-500 dark:text-slate-400 italic">
-                Contoh: Terlambat 3 jam = denda 30% tarif harian. Terlambat 7 jam s.d. 24 jam = denda 1 hari sewa penuh. Terlambat lebih dari 24 jam (misal 1 hari lewat 4 jam) = dihitung 2 hari sewa penuh.
               </li>
             </ul>
           </div>
@@ -183,11 +198,11 @@ export default function TermsAndConditionsModal({
             </ul>
           </div>
 
-          {/* Klausul 6: Pembayaran Uang Muka (DP) & Pembatalan */}
+          {/* Klausul 6: Pembayaran Uang Muka (DP), Pelunasan & Ketentuan Pembatalan */}
           <div className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-2">
             <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
               <IconCreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>6. Uang Muka (DP) & Pelunasan Sewa</span>
+              <span>6. Uang Muka (DP), Pelunasan &amp; Ketentuan Pembatalan</span>
             </h3>
             <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300">
               <li>
@@ -195,6 +210,26 @@ export default function TermsAndConditionsModal({
               </li>
               <li>
                 Sisa pembayaran sewa (pelunasan) wajib dilakukan di lokasi pada saat pengembalian armada bersama kalkulasi denda keterlambatan/kerusakan (jika ada).
+              </li>
+              <li>
+                <strong>Pembatalan Sebelum DP Diverifikasi:</strong> Pesanan berstatus menunggu pembayaran DP dapat dibatalkan langsung tanpa biaya.
+              </li>
+              <li>
+                <strong>Pengajuan Pembatalan Setelah DP Terverifikasi:</strong> Penyewa dapat mengajukan pembatalan sebelum serah terima unit dengan menyertakan alasan yang kuat untuk ditinjau admin. Ketentuan pengembalian DP mengacu pada waktu pengajuan terhadap jadwal mulai sewa paling awal:
+                <ul className="list-circle pl-5 mt-1 space-y-1">
+                  <li>
+                    <strong>Pengajuan &ge; H-1 (24 jam sebelum serah terima) &amp; disetujui admin:</strong> Penyewa berhak menerima <strong>Refund 50% DP</strong> (50% sisanya menjadi biaya pembatalan). Penyewa wajib mengisi nomor rekening bank tujuan saat pengajuan.
+                  </li>
+                  <li>
+                    <strong>Pengajuan &lt; 24 jam sebelum serah terima:</strong> Admin tetap dapat meninjau pengajuan, namun{" "}
+                    <strong className="text-rose-700 dark:text-rose-400">
+                      Uang Muka (DP) hangus 100% (tidak dapat dikembalikan)
+                    </strong>.
+                  </li>
+                </ul>
+              </li>
+              <li>
+                <strong>Pembatalan oleh Admin:</strong> Admin berhak membatalkan transaksi secara langsung apabila ditemukan transaksi tidak sah (0% refund). Setelah kendaraan diserahterimakan (<em>active</em>), pembatalan tidak dapat dilakukan.
               </li>
             </ul>
           </div>

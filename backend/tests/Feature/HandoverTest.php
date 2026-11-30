@@ -13,7 +13,7 @@ class HandoverTest extends TestCase
     use RefreshDatabase;
 
     /** @return array{rental:int, items:int[], vehicles:int[]} rental 'approved' berisi 2 unit */
-    private function makeApprovedRental(string $status = 'approved'): array
+    private function makeApprovedRental(string $status = 'approved', ?int $startOffsetMinutes = -15): array
     {
         $customer = User::factory()->create();
         $categoryId = DB::table('categories')->first()?->id
@@ -24,6 +24,9 @@ class HandoverTest extends TestCase
             'grand_total' => 1400000, 'status' => $status, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
+        $startAt = now()->addMinutes($startOffsetMinutes ?? -15);
+        $endAt = $startAt->copy()->addDays(2);
+
         $vehicles = $items = [];
         foreach (['DK 1111 AA', 'DK 2222 BB'] as $plate) {
             $vehicles[] = $vehicleId = DB::table('vehicles')->insertGetId([
@@ -33,7 +36,7 @@ class HandoverTest extends TestCase
             ]);
             $items[] = DB::table('rental_items')->insertGetId([
                 'rental_id' => $rentalId, 'vehicle_id' => $vehicleId,
-                'start_date' => now()->addDay()->toDateString(), 'end_date' => now()->addDays(3)->toDateString(),
+                'start_date' => $startAt->format('Y-m-d H:i:s'), 'end_date' => $endAt->format('Y-m-d H:i:s'),
                 'total_days' => 2, 'subtotal' => 700000, 'status' => 'pending',
                 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -183,5 +186,35 @@ class HandoverTest extends TestCase
         $statuses = collect($this->getJson('/api/vehicles')->assertOk()->json('data'))
             ->pluck('status')->unique()->all();
         $this->assertSame(['rented'], $statuses);
+    }
+
+    public function test_handover_ditolak_jika_belum_memasuki_waktu_mulai_sewa(): void
+    {
+        // Jadwal mulai masih 3 jam lagi di masa depan
+        $d = $this->makeApprovedRental('approved', 180);
+        $this->asAdmin();
+
+        $this->putJson("/api/admin/rentals/{$d['rental']}/handover", ['items' => [
+            $this->checklist($d['items'][0]),
+            $this->checklist($d['items'][1]),
+        ]])->assertUnprocessable()->assertJsonValidationErrors('start_date');
+
+        $this->assertSame('approved', DB::table('rentals')->find($d['rental'])->status);
+        $this->assertSame('available', DB::table('vehicles')->find($d['vehicles'][0])->status);
+    }
+
+    public function test_handover_ditolak_jika_terdapat_ajuan_pembatalan_menunggu_admin(): void
+    {
+        $d = $this->makeApprovedRental('approved', -15);
+        DB::table('rentals')->where('id', $d['rental'])->update([
+            'cancellation_status' => 'requested',
+            'cancellation_reason' => 'Kendala jadwal perjalanan keluarga',
+        ]);
+        $this->asAdmin();
+
+        $this->putJson("/api/admin/rentals/{$d['rental']}/handover", ['items' => [
+            $this->checklist($d['items'][0]),
+            $this->checklist($d['items'][1]),
+        ]])->assertUnprocessable()->assertJsonValidationErrors('cancellation_status');
     }
 }

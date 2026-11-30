@@ -9,8 +9,21 @@ import {
 } from "../services/vehicleService";
 import { reviewService } from "../services/reviewService";
 import ReviewModal from "../components/ReviewModal";
-import { rupiah } from "../utils/format";
-import { countDays, pricePerDay } from "../utils/pricing";
+import {
+  formatDateTime,
+  formatRemainingHours,
+  isWithinOperatingHours,
+  nowWitaParts,
+  parseAppDateTime,
+  rupiah,
+} from "../utils/format";
+import {
+  countDays,
+  countHours,
+  getBlockedUntilDate,
+  getDurationNotice,
+  pricePerDay,
+} from "../utils/pricing";
 import {
   IconCar,
   IconStar,
@@ -47,6 +60,7 @@ function VehicleDetailContent({ id }) {
   const [vehicle, setVehicle] = useState(() => initialFromNav || null);
 
   const [bookedDates, setBookedDates] = useState([]);
+  const [inspectionReadyAt, setInspectionReadyAt] = useState(null);
   const [bookedDatesLoading, setBookedDatesLoading] = useState(true);
   const [bookedDatesError, setBookedDatesError] = useState(null);
 
@@ -56,7 +70,9 @@ function VehicleDetailContent({ id }) {
   const [formError, setFormError] = useState(null);
   const [form, setForm] = useState({
     start_date: "",
+    start_time: "09:00",
     end_date: "",
+    end_time: "09:00",
     addons: [],
   });
 
@@ -127,11 +143,12 @@ function VehicleDetailContent({ id }) {
         }
       });
 
-    // 2. Silent / Background fetch rentang tanggal sewa aktif
+    // 2. Silent / Background fetch rentang jadwal sewa aktif
     getVehicleBookedDates(id)
-      .then((data) => {
+      .then((res) => {
         if (active) {
-          setBookedDates(data);
+          setBookedDates(Array.isArray(res) ? res : res?.ranges ?? []);
+          setInspectionReadyAt(res?.inspectionReadyAt ?? null);
           setBookedDatesError(null);
         }
       })
@@ -197,18 +214,68 @@ function VehicleDetailContent({ id }) {
     );
   }
 
-  const today = new Date().toLocaleDateString("en-CA");
-  const days = countDays(form.start_date, form.end_date);
+  const witaNow = nowWitaParts();
+  const minAllowedStartMs = witaNow.timestamp + 2 * 3600000;
+  const todayCloseObj = parseAppDateTime(`${witaNow.date} 21:00`);
+  const isTodayClosed = todayCloseObj ? minAllowedStartMs > todayCloseObj.getTime() : false;
+  const tomorrowDate = (() => {
+    const base = parseAppDateTime(`${witaNow.date} 00:00`);
+    return base
+      ? new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Makassar",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(base.getTime() + 86400000))
+      : witaNow.date;
+  })();
+  const minBookingDate = isTodayClosed ? tomorrowDate : witaNow.date;
+
+  const startDateTimeStr =
+    form.start_date && form.start_time ? `${form.start_date} ${form.start_time}` : "";
+  const endDateTimeStr =
+    form.end_date && form.end_time ? `${form.end_date} ${form.end_time}` : "";
+
+  const startObj = parseAppDateTime(startDateTimeStr);
+  const endObj = parseAppDateTime(endDateTimeStr);
+  const hours = countHours(startDateTimeStr, endDateTimeStr);
+  const days = countDays(startDateTimeStr, endDateTimeStr);
+  const durationNotice = getDurationNotice(startDateTimeStr, endDateTimeStr);
   const estimate = days * pricePerDay(vehicle, form.addons, addons);
   const unavailable = vehicle.status === "maintenance";
+
+  const inspectionBlockedUntil = parseAppDateTime(inspectionReadyAt || vehicle.ready_at);
+  const blockedByInspection =
+    vehicle.status === "inspection" &&
+    startObj &&
+    inspectionBlockedUntil &&
+    startObj.getTime() < inspectionBlockedUntil.getTime();
+
+  const newBlockedUntilObj = getBlockedUntilDate(startDateTimeStr, endDateTimeStr);
   const conflictingDates =
-    form.start_date && form.end_date
-      ? bookedDates.filter(
-          (range) =>
-            form.start_date <= range.end_date &&
-            form.end_date >= range.start_date
-        )
+    startObj && endObj && newBlockedUntilObj
+      ? bookedDates.filter((range) => {
+          const exStart = parseAppDateTime(range.start_date);
+          const exBlocked = parseAppDateTime(range.blocked_until || range.end_date);
+          return (
+            exStart &&
+            exBlocked &&
+            exStart.getTime() < newBlockedUntilObj.getTime() &&
+            exBlocked.getTime() > startObj.getTime()
+          );
+        })
       : [];
+
+  let liveTimeWarning = null;
+  if (form.start_date && form.start_time && !isWithinOperatingHours(form.start_time)) {
+    liveTimeWarning = "Jam pengambilan armada hanya melayani pukul 07:00 – 21:00 WITA.";
+  } else if (startObj && startObj.getTime() < minAllowedStartMs) {
+    liveTimeWarning = "Waktu pengambilan minimal 2 jam dari waktu sekarang (WITA).";
+  } else if (form.end_date && form.end_time && !isWithinOperatingHours(form.end_time)) {
+    liveTimeWarning = "Jam pengembalian armada hanya melayani pukul 07:00 – 21:00 WITA.";
+  } else if (startObj && endObj && endObj.getTime() <= startObj.getTime()) {
+    liveTimeWarning = "Waktu selesai sewa harus setelah waktu mulai sewa.";
+  }
 
   const setDate = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -225,12 +292,26 @@ function VehicleDetailContent({ id }) {
 
   const submit = (e) => {
     e.preventDefault();
-    if (days < 1) {
-      setFormError("Tanggal selesai harus setelah tanggal mulai (minimal 1 hari sewa).");
+    if (!startObj || !endObj) {
+      setFormError("Harap lengkapi tanggal dan jam mulai serta selesai sewa.");
+      return;
+    }
+    if (liveTimeWarning) {
+      setFormError(liveTimeWarning);
+      return;
+    }
+    if (days < 1 || hours <= 0) {
+      setFormError("Waktu selesai sewa harus setelah waktu mulai sewa.");
+      return;
+    }
+    if (blockedByInspection) {
+      setFormError(
+        `Unit masih dalam masa pengecekan pasca-pengembalian hingga ${formatDateTime(inspectionBlockedUntil)}.`
+      );
       return;
     }
     if (conflictingDates.length > 0) {
-      setFormError("Rentang tanggal bertabrakan dengan jadwal yang sudah dipesan penyewa lain.");
+      setFormError("Jadwal bertabrakan dengan pemesanan lain atau masa jeda 24 jam antar-sewa.");
       return;
     }
     addItem({
@@ -241,8 +322,8 @@ function VehicleDetailContent({ id }) {
         license_plate: vehicle.license_plate,
         image_url: vehicle.image_url,
       },
-      start_date: form.start_date,
-      end_date: form.end_date,
+      start_date: startDateTimeStr,
+      end_date: endDateTimeStr,
       addons: form.addons,
     });
     navigate("/cart");
@@ -290,6 +371,8 @@ function VehicleDetailContent({ id }) {
                       ? "bg-emerald-500 text-white shadow-sm"
                       : vehicle.status === "rented"
                       ? "bg-amber-500 text-white shadow-sm"
+                      : vehicle.status === "inspection"
+                      ? "bg-indigo-600 text-white shadow-sm"
                       : "bg-rose-500 text-white shadow-sm"
                   }`}
                 >
@@ -298,6 +381,8 @@ function VehicleDetailContent({ id }) {
                     ? "Tersedia"
                     : vehicle.status === "rented"
                     ? "Sedang Disewa"
+                    : vehicle.status === "inspection"
+                    ? "Persiapan / Inspeksi"
                     : "Perawatan"}
                 </span>
               </div>
@@ -355,6 +440,21 @@ function VehicleDetailContent({ id }) {
             </div>
           </div>
 
+          {/* Status Masa Inspeksi Pasca-Pengembalian */}
+          {vehicle.status === "inspection" && inspectionBlockedUntil && (
+            <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 text-xs text-indigo-900 dark:text-indigo-200 space-y-1">
+              <p className="font-bold flex items-center gap-1.5">
+                <IconClock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>Unit Dalam Pengecekan Pasca-Pengembalian</span>
+              </p>
+              <p>
+                Unit baru selesai disewa dan dijadwalkan siap disewa kembali pada{" "}
+                <strong>{formatDateTime(inspectionBlockedUntil)}</strong> (otomatis aktif dalam{" "}
+                {formatRemainingHours(inspectionBlockedUntil)} atau lebih cepat setelah dikonfirmasi admin).
+              </p>
+            </div>
+          )}
+
           {/* Kalender Jadwal Yang Sudah Dipesan */}
           {bookedDatesLoading && bookedDates.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800/60 p-4 text-xs text-slate-500 animate-pulse">
@@ -365,20 +465,27 @@ function VehicleDetailContent({ id }) {
               <div className="flex items-center gap-2">
                 <IconCalendar className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <h3 className="font-bold text-amber-950 dark:text-amber-200">
-                  Jadwal Yang Sudah Dipesan (Anti-Overlap)
+                  Jadwal Terpesan &amp; Jeda 24 Jam (Anti-Overlap)
                 </h3>
               </div>
               <p className="text-amber-800 dark:text-amber-300">
-                Unit ini tidak dapat disewa pada rentang tanggal berikut karena sudah dibooking oleh penyewa lain:
+                Unit ini tidak dapat disewa pada rentang jadwal berikut (termasuk jeda persiapan 24 jam setelah sewa berakhir):
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-col gap-2 pt-1">
                 {bookedDates.map((range, idx) => (
-                  <span
+                  <div
                     key={idx}
-                    className="rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-500/30 px-2.5 py-1 font-mono font-semibold text-amber-900 dark:text-amber-200 shadow-2xs"
+                    className="rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-500/30 px-3 py-1.5 font-mono text-[11px] font-semibold text-amber-900 dark:text-amber-200 shadow-2xs flex flex-wrap items-center justify-between gap-2"
                   >
-                    {range.start_date} s/d {range.end_date}
-                  </span>
+                    <span>
+                      {formatDateTime(range.start_date)} s/d {formatDateTime(range.end_date)}
+                    </span>
+                    {range.blocked_until && (
+                      <span className="text-[10px] font-sans font-bold text-amber-700 dark:text-amber-400">
+                        Jeda 24 jam s/d {formatDateTime(range.blocked_until)}
+                      </span>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
@@ -614,48 +721,112 @@ function VehicleDetailContent({ id }) {
               </div>
             ) : (
               <form onSubmit={submit} className="space-y-4">
-                {/* Rentang Tanggal */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      htmlFor="start_date"
-                      className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Tanggal Mulai
-                    </label>
-                    <input
-                      id="start_date"
-                      type="date"
-                      name="start_date"
-                      min={today}
-                      value={form.start_date}
-                      onChange={setDate}
-                      required
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
-                    />
+                {/* Rentang Waktu Mulai & Selesai (WITA 07:00 - 21:00) */}
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="start_date"
+                        className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Tanggal Mulai
+                      </label>
+                      <input
+                        id="start_date"
+                        type="date"
+                        name="start_date"
+                        min={minBookingDate}
+                        value={form.start_date}
+                        onChange={setDate}
+                        required
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="start_time"
+                        className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Jam Ambil (WITA)
+                      </label>
+                      <input
+                        id="start_time"
+                        type="time"
+                        name="start_time"
+                        min="07:00"
+                        max="21:00"
+                        value={form.start_time}
+                        onChange={setDate}
+                        required
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="end_date"
-                      className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Tanggal Selesai
-                    </label>
-                    <input
-                      id="end_date"
-                      type="date"
-                      name="end_date"
-                      min={form.start_date || today}
-                      value={form.end_date}
-                      onChange={setDate}
-                      required
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="end_date"
+                        className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Tanggal Selesai
+                      </label>
+                      <input
+                        id="end_date"
+                        type="date"
+                        name="end_date"
+                        min={form.start_date || minBookingDate}
+                        value={form.end_date}
+                        onChange={setDate}
+                        required
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="end_time"
+                        className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                      >
+                        Jam Kembali (WITA)
+                      </label>
+                      <input
+                        id="end_time"
+                        type="time"
+                        name="end_time"
+                        min="07:00"
+                        max="21:00"
+                        value={form.end_time}
+                        onChange={setDate}
+                        required
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none transition"
+                      />
+                    </div>
                   </div>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Jam operasional: <strong>07:00 – 21:00 WITA</strong>. Pemesanan hari ini minimal <strong>2 jam</strong> dari waktu sekarang
+                    {isTodayClosed ? " (slot hari ini sudah tutup, paling cepat besok 07:00 WITA)." : "."}
+                  </p>
                 </div>
 
-                {/* Indikator Konflik Tanggal */}
+                {/* Peringatan Validasi Jam / Masa Inspeksi / Konflik Jadwal */}
+                {liveTimeWarning && (
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 p-3 text-xs font-semibold text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40">
+                    {liveTimeWarning}
+                  </div>
+                )}
+
+                {!liveTimeWarning && blockedByInspection && (
+                  <div className="rounded-xl bg-indigo-50 dark:bg-indigo-950/40 p-3 text-xs text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800/40 space-y-1">
+                    <p className="font-bold">Unit Masih dalam Konfirmasi Pasca-Pengembalian</p>
+                    <p>
+                      Pilih waktu mulai setelah <strong>{formatDateTime(inspectionBlockedUntil)}</strong> atau tunggu konfirmasi kesiapan admin.
+                    </p>
+                  </div>
+                )}
+
                 {conflictingDates.length > 0 && (
                   <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/40 space-y-1">
                     <p className="font-bold flex items-center gap-1.5">
@@ -663,7 +834,7 @@ function VehicleDetailContent({ id }) {
                       <span>Jadwal Sewa Bentrok!</span>
                     </p>
                     <p>
-                      Rentang tanggal yang Anda pilih bertumpuk dengan jadwal sewa pelanggan lain. Silakan pilih tanggal lain.
+                      Jadwal yang Anda pilih bertumpuk dengan pemesanan lain atau masa jeda 24 jam antar-sewa. Silakan pilih waktu lain.
                     </p>
                   </div>
                 )}
@@ -707,12 +878,25 @@ function VehicleDetailContent({ id }) {
                   </div>
                 )}
 
+                {/* Notice Pembulatan Durasi (< 24 jam atau > 24 jam ganjil) */}
+                {durationNotice && (
+                  <div className="rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/40 p-3.5 text-xs text-amber-900 dark:text-amber-300 flex items-start gap-2">
+                    <IconAlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <span className="font-bold block">Pemberitahuan Pembulatan Durasi Sewa</span>
+                      <p className="text-[11px] leading-relaxed">{durationNotice.message}</p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Estimasi Biaya */}
                 {days > 0 && (
                   <div className="rounded-2xl bg-blue-50/70 dark:bg-blue-900/20 p-4 border border-blue-200/80 dark:border-blue-500/30 space-y-2 text-xs">
                     <div className="flex justify-between text-slate-600 dark:text-slate-300">
                       <span>Durasi Sewa:</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-100">{days} hari</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-100">
+                        {days} hari ({Math.round(hours * 10) / 10} jam)
+                      </span>
                     </div>
                     <div className="flex justify-between text-slate-600 dark:text-slate-300">
                       <span>Tarif Dasar Armada:</span>
@@ -747,7 +931,7 @@ function VehicleDetailContent({ id }) {
 
                 <button
                   type="submit"
-                  disabled={conflictingDates.length > 0}
+                  disabled={conflictingDates.length > 0 || Boolean(liveTimeWarning) || Boolean(blockedByInspection)}
                   className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-md shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed transition transform active:scale-[0.99]"
                 >
                   + Tambahkan ke Keranjang Sewa

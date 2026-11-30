@@ -231,6 +231,7 @@ export default function Vehicles() {
               <option value="">Semua Status</option>
               <option value="available">Tersedia</option>
               <option value="rented">Sedang Disewa</option>
+              <option value="inspection">Persiapan / Inspeksi</option>
               <option value="maintenance">Perawatan</option>
             </select>
           </div>

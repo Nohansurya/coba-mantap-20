@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { extractErrors } from "../services/api";
 import { handoverRental } from "../services/rentalService";
+import { formatDateTime, parseAppDateTime } from "../utils/format";
 import {
   BODY_CONDITIONS,
   FUEL_LEVELS,
@@ -46,6 +47,7 @@ export default function HandoverModal({ rental, onClose, onSuccess }) {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [nowMs] = useState(() => Date.now());
 
   // Close on Escape
   useEffect(() => {
@@ -66,8 +68,22 @@ export default function HandoverModal({ rental, onClose, onSuccess }) {
     });
   };
 
+  const upcomingItems = items
+    .map((it) => ({ item: it, startAt: parseAppDateTime(it.start_date) }))
+    .filter(({ startAt }) => startAt && startAt.getTime() > nowMs)
+    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+
+  const notYetDueTarget = upcomingItems[0] || null;
+  const isBeforeSchedule = Boolean(notYetDueTarget);
+  const hasPendingCancellation = rental.cancellation_status === "requested";
   const notApproved = rental.status !== "approved";
-  const canSubmit = !notApproved && identityVerified && keysDelivered && !isSubmitting;
+  const canSubmit =
+    !notApproved &&
+    !isBeforeSchedule &&
+    !hasPendingCancellation &&
+    identityVerified &&
+    keysDelivered &&
+    !isSubmitting;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -127,6 +143,20 @@ export default function HandoverModal({ rental, onClose, onSuccess }) {
             {notApproved && (
               <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/30 p-3 text-amber-800 dark:text-amber-300">
                 Pesanan ini berstatus <strong>{rental.status}</strong>. Serah terima kunci hanya bisa dilakukan untuk pesanan yang telah disetujui (DP/Lunas).
+              </div>
+            )}
+
+            {isBeforeSchedule && (
+              <div className="rounded-xl border border-rose-200 dark:border-rose-900/40 bg-rose-50 dark:bg-rose-950/30 p-3.5 text-rose-800 dark:text-rose-300">
+                <strong>Belum Waktunya Serah Terima:</strong> Jadwal mulai sewa untuk{" "}
+                <strong>{notYetDueTarget.item.vehicle?.name || "unit ini"}</strong> adalah{" "}
+                <strong>{formatDateTime(notYetDueTarget.item.start_date)}</strong>. Serah terima baru dapat dilakukan setelah waktu mulai sewa tiba.
+              </div>
+            )}
+
+            {hasPendingCancellation && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/30 p-3.5 text-amber-900 dark:text-amber-200">
+                <strong>Pengajuan Pembatalan Menunggu Tinjauan:</strong> Penyewa mengajukan pembatalan untuk pesanan ini. Harap setujui atau tolak ajuan pembatalan terlebih dahulu sebelum melakukan serah terima.
               </div>
             )}
 

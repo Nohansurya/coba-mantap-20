@@ -14,6 +14,7 @@ import AdminVehicles from "./pages/AdminVehicles";
 import AdminCategories from "./pages/AdminCategories";
 import AdminRentals from "./pages/AdminRentals";
 import AdminReturns from "./pages/AdminReturns";
+import AdminCancellations from "./pages/AdminCancellations";
 
 export default function App() {
   return (
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="categories" element={<AdminCategories />} />
         <Route path="payments" element={<AdminPayments />} />
         <Route path="rentals" element={<AdminRentals />} />
+        <Route path="cancellations" element={<AdminCancellations />} />
         <Route path="returns" element={<AdminReturns />} />
       </Route>
     </Routes>

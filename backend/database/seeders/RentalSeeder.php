@@ -27,9 +27,9 @@ class RentalSeeder extends Seeder
         $riId1 = DB::table('rental_items')->insertGetId([
             'rental_id' => $rentalId1,
             'vehicle_id' => 1, // Avanza
-            'start_date' => $now->copy()->subDays(10)->toDateString(),
-            'end_date' => $now->copy()->subDays(7)->toDateString(),
-            'total_days' => 3, // end_date - start_date (sesuai README: 5->8 Okt = 3 hari)
+            'start_date' => $now->copy()->subDays(10)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'end_date' => $now->copy()->subDays(7)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'total_days' => 3,
             'subtotal' => 1050000, // 300k * 3 + add-on 150k (subtotal sudah termasuk add-on)
             'status' => 'returned',
             'created_at' => $now->copy()->subDays(10),
@@ -39,8 +39,8 @@ class RentalSeeder extends Seeder
         $riId2 = DB::table('rental_items')->insertGetId([
             'rental_id' => $rentalId1,
             'vehicle_id' => 14, // NMAX
-            'start_date' => $now->copy()->subDays(10)->toDateString(),
-            'end_date' => $now->copy()->subDays(7)->toDateString(),
+            'start_date' => $now->copy()->subDays(10)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'end_date' => $now->copy()->subDays(7)->setTime(9, 0)->format('Y-m-d H:i:s'),
             'total_days' => 3,
             'subtotal' => 360000, // 120k * 3
             'status' => 'returned',
@@ -86,7 +86,8 @@ class RentalSeeder extends Seeder
         DB::table('returns')->insert([
             [
                 'rental_item_id' => $riId1,
-                'return_date' => $now->copy()->subDays(6)->toDateString(), // Telat 1 hari
+                'return_date' => $now->copy()->subDays(6)->setTime(19, 0)->format('Y-m-d H:i:s'), // Telat 10 jam -> 1 hari penuh
+                'late_hours' => 10,
                 'late_days' => 1,
                 'fine_amount' => 300000,
                 'damage_notes' => 'Aman',
@@ -95,7 +96,8 @@ class RentalSeeder extends Seeder
             ],
             [
                 'rental_item_id' => $riId2,
-                'return_date' => $now->copy()->subDays(7)->toDateString(), // Tepat waktu
+                'return_date' => $now->copy()->subDays(7)->setTime(9, 0)->format('Y-m-d H:i:s'), // Tepat waktu
+                'late_hours' => 0,
                 'late_days' => 0,
                 'fine_amount' => 0,
                 'damage_notes' => null,
@@ -133,8 +135,8 @@ class RentalSeeder extends Seeder
         $riId3 = DB::table('rental_items')->insertGetId([
             'rental_id' => $rentalId2,
             'vehicle_id' => 2, // Xenia
-            'start_date' => $now->copy()->subDays(1)->toDateString(),
-            'end_date' => $now->copy()->addDays(2)->toDateString(),
+            'start_date' => $now->copy()->subDays(1)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'end_date' => $now->copy()->addDays(2)->setTime(9, 0)->format('Y-m-d H:i:s'),
             'total_days' => 3,
             'subtotal' => 1350000, // 300k * 3 + driver 450k
             'status' => 'active',
@@ -154,8 +156,8 @@ class RentalSeeder extends Seeder
         $riId4 = DB::table('rental_items')->insertGetId([
             'rental_id' => $rentalId2,
             'vehicle_id' => 6, // CR-V
-            'start_date' => $now->copy()->subDays(1)->toDateString(),
-            'end_date' => $now->copy()->addDays(2)->toDateString(),
+            'start_date' => $now->copy()->subDays(1)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'end_date' => $now->copy()->addDays(2)->setTime(9, 0)->format('Y-m-d H:i:s'),
             'total_days' => 3,
             'subtotal' => 2250000,
             'status' => 'active',
@@ -209,8 +211,8 @@ class RentalSeeder extends Seeder
         DB::table('rental_items')->insert([
             'rental_id' => $rentalId3,
             'vehicle_id' => 13, // Vario
-            'start_date' => $now->copy()->addDays(2)->toDateString(),
-            'end_date' => $now->copy()->addDays(4)->toDateString(),
+            'start_date' => $now->copy()->addDays(2)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'end_date' => $now->copy()->addDays(4)->setTime(9, 0)->format('Y-m-d H:i:s'),
             'total_days' => 2,
             'subtotal' => 160000,
             'status' => 'pending',
@@ -246,8 +248,8 @@ class RentalSeeder extends Seeder
         DB::table('rental_items')->insert([
             'rental_id' => $rentalId4,
             'vehicle_id' => 7, // Brio
-            'start_date' => $now->copy()->addDays(1)->toDateString(),
-            'end_date' => $now->copy()->addDays(3)->toDateString(),
+            'start_date' => $now->copy()->addDays(1)->setTime(10, 0)->format('Y-m-d H:i:s'),
+            'end_date' => $now->copy()->addDays(3)->setTime(10, 0)->format('Y-m-d H:i:s'),
             'total_days' => 2,
             'subtotal' => 500000,
             'status' => 'pending',

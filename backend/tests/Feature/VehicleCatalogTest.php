@@ -45,7 +45,7 @@ class VehicleCatalogTest extends TestCase
         ]);
     }
 
-    /** Buat invoice + 1 item untuk kendaraan; tanggal relatif terhadap hari ini. */
+    /** Buat invoice + 1 item untuk kendaraan; tanggal relatif terhadap hari ini (09:00 WITA). */
     private function booking(int $vehicleId, int $startOffset, int $endOffset, string $itemStatus = 'pending', string $rentalStatus = 'pending'): int
     {
         $this->seq++;
@@ -56,8 +56,8 @@ class VehicleCatalogTest extends TestCase
 
         return DB::table('rental_items')->insertGetId([
             'rental_id' => $rentalId, 'vehicle_id' => $vehicleId,
-            'start_date' => Carbon::today()->addDays($startOffset)->toDateString(),
-            'end_date' => Carbon::today()->addDays($endOffset)->toDateString(),
+            'start_date' => Carbon::today()->addDays($startOffset)->setTime(9, 0)->format('Y-m-d H:i:s'),
+            'end_date' => Carbon::today()->addDays($endOffset)->setTime(9, 0)->format('Y-m-d H:i:s'),
             'total_days' => max(1, $endOffset - $startOffset), 'subtotal' => 0, 'status' => $itemStatus,
             'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -220,61 +220,81 @@ class VehicleCatalogTest extends TestCase
 
     public function test_booked_dates_hanya_yang_memblokir_dan_belum_lewat(): void
     {
+        $this->travelTo(Carbon::today()->setTime(10, 0));
+
         $c = $this->category('MPV', 'mpv');
         $v = $this->vehicle($c, 'Toyota Avanza');
         $lain = $this->vehicle($c, 'Unit Lain');
 
-        $this->booking($v, 5, 8, 'pending', 'pending');      // ikut (belum disetujui tetap memblokir)
-        $this->booking($v, 1, 3, 'active', 'active');         // ikut
+        $this->booking($v, 5, 8, 'pending', 'pending');      // ikut (blocked_until +9 09:00)
+        $this->booking($v, 1, 3, 'active', 'active');         // ikut (blocked_until +4 09:00)
         $this->booking($v, 10, 12, 'pending', 'cancelled');   // TIDAK: invoice dibatalkan
         $this->booking($v, 14, 16, 'returned', 'completed');  // TIDAK: sudah dikembalikan
-        $this->booking($v, -9, -6, 'pending', 'pending');     // TIDAK: sudah lewat
+        $this->booking($v, -9, -6, 'pending', 'pending');     // TIDAK: sudah lewat (termasuk buffer)
         $this->booking($lain, 5, 8);                          // TIDAK: unit lain
-        $this->booking($v, -2, 0, 'active', 'active');        // ikut: berakhir hari ini masih berlaku
+        $this->booking($v, -2, 0, 'active', 'active');        // ikut: berakhir hari ini 09:00, buffer s/d besok 09:00
 
         $data = $this->getJson("/api/vehicles/$v/booked-dates")->assertOk()->json('data');
 
-        $today = fn (int $o) => Carbon::today()->addDays($o)->toDateString();
+        $dt = fn (int $o) => Carbon::today()->addDays($o)->setTime(9, 0)->format('Y-m-d H:i');
         $this->assertSame([
-            ['start_date' => $today(-2), 'end_date' => $today(0)],
-            ['start_date' => $today(1), 'end_date' => $today(3)],
-            ['start_date' => $today(5), 'end_date' => $today(8)],
-        ], $data); // terurut dari yang paling awal, format YYYY-MM-DD
+            [
+                'start_date' => $dt(-2),
+                'end_date' => $dt(0),
+                'effective_end_date' => $dt(0),
+                'blocked_until' => $dt(1),
+            ],
+            [
+                'start_date' => $dt(1),
+                'end_date' => $dt(3),
+                'effective_end_date' => $dt(3),
+                'blocked_until' => $dt(4),
+            ],
+            [
+                'start_date' => $dt(5),
+                'end_date' => $dt(8),
+                'effective_end_date' => $dt(8),
+                'blocked_until' => $dt(9),
+            ],
+        ], $data);
     }
 
     public function test_booked_dates_kosong_untuk_kendaraan_bebas(): void
     {
         $v = $this->vehicle($this->category('MPV', 'mpv'), 'Bebas');
 
-        $this->getJson("/api/vehicles/$v/booked-dates")->assertOk()->assertExactJson(['data' => []]);
+        $this->getJson("/api/vehicles/$v/booked-dates")->assertOk()->assertExactJson([
+            'data' => [],
+            'inspection_ready_at' => null,
+        ]);
     }
 
     public function test_booked_dates_sama_dengan_aturan_checkout(): void
     {
-        // Rentang yang dilaporkan booked-dates memang ditolak oleh checkout, dan hari setelahnya boleh.
-        // Test ini butuh endpoint login + checkout milik Anggota 2; dilewati bila PR-nya belum ter-merge.
         $adaCheckout = collect(Route::getRoutes()->getRoutes())
             ->contains(fn ($r) => $r->uri() === 'api/rentals' && in_array('POST', $r->methods(), true));
         if (! $adaCheckout) {
-            $this->markTestSkipped('Endpoint checkout belum ada (menunggu PR checkout Anggota 2).');
+            $this->markTestSkipped('Endpoint checkout belum ada.');
         }
 
         $v = $this->vehicle($this->category('MPV', 'mpv'), 'Toyota Avanza');
-        $this->booking($v, 5, 8);
+        $this->booking($v, 5, 8); // selesai day+8 09:00, buffer 24 jam s/d day+9 09:00
 
         $this->postJson('/api/register', [
             'name' => 'Budi', 'email' => 'budi@test.test', 'password' => 'rahasia123',
             'password_confirmation' => 'rahasia123', 'phone' => '0811',
         ]);
         $token = $this->postJson('/api/login', ['email' => 'budi@test.test', 'password' => 'rahasia123'])->json('token');
-        $day = fn (int $o) => Carbon::today()->addDays($o)->toDateString();
+        $dt = fn (int $o, int $h = 9) => Carbon::today()->addDays($o)->setTime($h, 0)->format('Y-m-d H:i');
 
+        // Di dalam jeda 24 jam (day+8 15:00) ditolak
         $this->withToken($token)->postJson('/api/rentals', ['items' => [
-            ['vehicle_id' => $v, 'start_date' => $day(8), 'end_date' => $day(10)],   // hari terakhir booking lama
+            ['vehicle_id' => $v, 'start_date' => $dt(8, 15), 'end_date' => $dt(10, 15)],
         ]])->assertUnprocessable();
 
+        // Tepat setelah jeda 24 jam selesai (day+9 09:00) diterima
         $this->withToken($token)->postJson('/api/rentals', ['items' => [
-            ['vehicle_id' => $v, 'start_date' => $day(9), 'end_date' => $day(11)],   // sehari setelahnya
+            ['vehicle_id' => $v, 'start_date' => $dt(9, 9), 'end_date' => $dt(11, 9)],
         ]])->assertCreated();
     }
 

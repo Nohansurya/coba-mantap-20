@@ -33,7 +33,10 @@ export async function getVehicle(id) {
 
 export async function getVehicleBookedDates(id) {
   const res = await api.get(`/vehicles/${id}/booked-dates`);
-  return unwrap(res);
+  return {
+    ranges: res.data?.data ?? [],
+    inspectionReadyAt: res.data?.inspection_ready_at ?? null,
+  };
 }
 
 export async function getCategories() {
@@ -70,4 +73,9 @@ export async function deleteVehicle(id) {
 export async function getAdminVehicleSummary() {
   const res = await api.get("/admin/vehicles/summary");
   return res.data?.data ?? res.data;
+}
+
+export async function confirmVehicleInspection(id, decision) {
+  const res = await api.put(`/admin/vehicles/${id}/confirm-inspection`, { decision });
+  return res.data;
 }

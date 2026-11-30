@@ -13,11 +13,12 @@ import {
   IconBuilding,
   IconQrCode,
 } from "./AdminIcons";
-import { rupiah } from "../utils/format";
+import { formatDateTime, nowWitaParts, rupiah } from "../utils/format";
 
 export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) {
-  const today = new Date().toISOString().split("T")[0];
-  const currentTime = new Date().toTimeString().slice(0, 5);
+  const initialWita = nowWitaParts();
+  const today = initialWita.date;
+  const currentTime = initialWita.time;
 
   const [returnDate, setReturnDate] = useState(today);
   const [returnTime, setReturnTime] = useState(currentTime);
@@ -235,10 +236,15 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
             </div>
 
             <div className="text-right sm:border-l sm:pl-4 border-slate-200 dark:border-white/10 w-full sm:w-auto">
-              <span className="text-[11px] text-slate-400 block">Jadwal Perjanjian Kembali:</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">
-                {rentalItem.end_date} (Pukul 23:59)
+              <span className="text-[11px] text-slate-400 block">Jadwal Kembali &amp; Batas Bebas Denda:</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200 block">
+                {formatDateTime(calcPreview?.effective_end_date || rentalItem.end_date)}
               </span>
+              {calcPreview?.grace_deadline && (
+                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold block">
+                  Toleransi s/d {formatDateTime(calcPreview.grace_deadline)}
+                </span>
+              )}
               {rental.booking_code && (
                 <span className="block text-xs text-blue-600 dark:text-blue-400 font-mono mt-0.5 font-bold">
                   #{rental.booking_code}
@@ -248,30 +254,35 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
           </div>
 
           {/* Form Input Waktu Pengembalian Aktual */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Tanggal Aktual Kembali <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="date"
-                required
-                value={returnDate}
-                onChange={(e) => setReturnDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
-              />
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Tanggal Aktual Kembali <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={returnDate}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Jam Aktual Kembali (WITA) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="time"
+                  value={returnTime}
+                  onChange={(e) => setReturnTime(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Jam Aktual Kembali <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="time"
-                value={returnTime}
-                onChange={(e) => setReturnTime(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
-              />
-            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Admin bebas menginput jam kembali di luar 07:00–21:00 WITA (misal telat malam). Toleransi keterlambatan 15 menit. Setelah selesai, unit masuk status <strong>Menunggu Konfirmasi</strong> (otomatis aktif kembali dalam 24 jam).
+            </p>
           </div>
 
           {/* Toggle Manual Hours Override */}
@@ -399,7 +410,11 @@ export default function ReturnModal({ isOpen, onClose, rentalItem, onSuccess }) 
                 <div className="flex justify-between items-center text-slate-600 dark:text-slate-400">
                   <span>Durasi Keterlambatan:</span>
                   <span className="font-bold text-slate-900 dark:text-slate-100">
-                    {calcPreview ? `${calcPreview.late_hours} Jam` : "-"}
+                    {calcPreview
+                      ? calcPreview.within_grace_period
+                        ? `0 Jam (telat ${calcPreview.late_minutes} mnt — toleransi 15 mnt)`
+                        : `${calcPreview.late_hours} Jam${calcPreview.late_minutes > 0 ? ` (${calcPreview.late_minutes} mnt)` : ""}`
+                      : "-"}
                   </span>
                 </div>
 

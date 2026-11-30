@@ -5,8 +5,8 @@ import { useCart } from "../context/useCart";
 import api, { extractErrors } from "../services/api";
 import { getAddons } from "../services/addonService";
 import { getVehicle } from "../services/vehicleService";
-import { rupiah } from "../utils/format";
-import { countDays, estimateItem } from "../utils/pricing";
+import { formatDateTime, rupiah } from "../utils/format";
+import { countDays, estimateItem, getDurationNotice } from "../utils/pricing";
 import PaymentModal from "../components/PaymentModal";
 import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import {
@@ -221,6 +221,7 @@ export default function Cart() {
           {items.map((item, index) => {
             const days = countDays(item.start_date, item.end_date);
             const subtotal = estimateItem(item, addons);
+            const durationNotice = getDurationNotice(item.start_date, item.end_date);
             const problems = itemErrors(errors, index);
 
             const extra = enrichedVehicles[item.vehicle?.id];
@@ -278,13 +279,13 @@ export default function Cart() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 text-xs text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-100 dark:border-white/10">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/60 p-3.5 rounded-xl border border-slate-100 dark:border-white/10">
                   <div>
                     <span className="block text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500">
                       Mulai Sewa:
                     </span>
                     <span className="font-semibold text-slate-800 dark:text-slate-100">
-                      {item.start_date}
+                      {formatDateTime(item.start_date)}
                     </span>
                   </div>
                   <div>
@@ -292,10 +293,17 @@ export default function Cart() {
                       Selesai Sewa:
                     </span>
                     <span className="font-semibold text-slate-800 dark:text-slate-100">
-                      {item.end_date} ({days} Hari)
+                      {formatDateTime(item.end_date)} ({days} Hari)
                     </span>
                   </div>
                 </div>
+
+                {durationNotice && (
+                  <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/40 p-3 text-[11px] text-amber-900 dark:text-amber-300 flex items-start gap-2">
+                    <IconAlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <span>{durationNotice.message}</span>
+                  </div>
+                )}
 
                 {/* Addons terpilih */}
                 <div className="text-xs space-y-1">
@@ -305,7 +313,7 @@ export default function Cart() {
                   {item.addons && item.addons.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {item.addons.map((aId) => {
-                        const addonObj = addons.find((a) => a.id === aId);
+                        const addonObj = addons.find((a) => a.code === aId || a.id === aId);
                         if (!addonObj) return null;
                         return (
                           <span
@@ -313,7 +321,7 @@ export default function Cart() {
                             className="inline-flex items-center gap-1 rounded-md bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30"
                           >
                             <IconCheck className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-                            <span>{addonObj.name} ({rupiah(addonObj.price)})</span>
+                            <span>{addonObj.name} ({rupiah(addonObj.price_per_day ?? addonObj.price)}/hari)</span>
                           </span>
                         );
                       })}

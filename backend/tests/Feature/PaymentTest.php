@@ -38,8 +38,8 @@ class PaymentTest extends TestCase
         return $this->postJson('/api/rentals', [
             'items' => [[
                 'vehicle_id' => $vehicleId,
-                'start_date' => Carbon::today()->addDays(5)->toDateString(),
-                'end_date' => Carbon::today()->addDays(7)->toDateString(),
+                'start_date' => Carbon::today()->addDays(5)->setTime(9, 0)->format('Y-m-d H:i'),
+                'end_date' => Carbon::today()->addDays(7)->setTime(9, 0)->format('Y-m-d H:i'),
             ]],
         ])->assertCreated()->json('id');
     }
