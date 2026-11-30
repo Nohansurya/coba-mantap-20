@@ -49,8 +49,9 @@ class ReturnSettlementTest extends TestCase
 
         $items = [];
         $vehicles = [];
+        $endDateTime = Carbon::today()->setTime(9, 0)->format('Y-m-d H:i:s');
+        $startDateTime = Carbon::today()->subDays($days)->setTime(9, 0)->format('Y-m-d H:i:s');
         $endDate = Carbon::today()->toDateString();
-        $startDate = Carbon::today()->subDays($days)->toDateString();
 
         for ($i = 1; $i <= $unitCount; $i++) {
             $vehicleId = DB::table('vehicles')->insertGetId([
@@ -68,8 +69,8 @@ class ReturnSettlementTest extends TestCase
             $items[] = DB::table('rental_items')->insertGetId([
                 'rental_id' => $rentalId,
                 'vehicle_id' => $vehicleId,
-                'start_date' => $startDate,
-                'end_date' => $endDate,
+                'start_date' => $startDateTime,
+                'end_date' => $endDateTime,
                 'total_days' => $days,
                 'subtotal' => $subtotalPerUnit,
                 'status' => 'active',
@@ -136,7 +137,7 @@ class ReturnSettlementTest extends TestCase
 
         $res->assertJsonPath('data.is_rental_completed', true);
         $this->assertDatabaseHas('rentals', ['id' => $d['rental_id'], 'status' => 'completed']);
-        $this->assertDatabaseHas('vehicles', ['id' => $d['vehicles'][0], 'status' => 'available']);
+        $this->assertDatabaseHas('vehicles', ['id' => $d['vehicles'][0], 'status' => 'inspection']);
         $this->assertDatabaseHas('payments', [
             'rental_id' => $d['rental_id'],
             'payment_type' => 'settlement',
@@ -151,6 +152,161 @@ class ReturnSettlementTest extends TestCase
             'amount' => 140000,
             'status' => 'verified',
         ]);
+    }
+
+    public function test_aturan_toleransi_15_menit_sewa_dibawah_24_jam_dan_opsi_2(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $customer = User::factory()->create();
+        $catId = DB::table('categories')->insertGetId([
+            'name' => 'MPV', 'slug' => 'mpv', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $vShort = DB::table('vehicles')->insertGetId([
+            'category_id' => $catId, 'name' => 'Avanza Short', 'license_plate' => 'DK 1010 SH',
+            'daily_rate' => 300000, 'status' => 'rented', 'image_url' => 'https://example.test/a.jpg',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $vOdd = DB::table('vehicles')->insertGetId([
+            'category_id' => $catId, 'name' => 'Brio Odd', 'license_plate' => 'DK 2020 OD',
+            'daily_rate' => 250000, 'status' => 'rented', 'image_url' => 'https://example.test/b.jpg',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $rentalId = DB::table('rentals')->insertGetId([
+            'booking_code' => 'INV-DT-001', 'user_id' => $customer->id,
+            'grand_total' => 800000, 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        // Item 1: sewa < 24 jam (day 0 09:00 -> day 0 15:00), total_days = 1 -> bebas denda s/d day +1 09:00
+        $shortStart = Carbon::today()->setTime(9, 0);
+        $shortItemId = DB::table('rental_items')->insertGetId([
+            'rental_id' => $rentalId, 'vehicle_id' => $vShort,
+            'start_date' => $shortStart->format('Y-m-d H:i:s'),
+            'end_date' => Carbon::today()->setTime(15, 0)->format('Y-m-d H:i:s'),
+            'total_days' => 1, 'subtotal' => 300000, 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        // Item 2: sewa > 24 jam ganjil (day 0 09:00 -> day +1 13:00 = 28 jam), dibulatkan 2 hari -> bebas denda s/d day +2 09:00 (Opsi 2)
+        $oddItemId = DB::table('rental_items')->insertGetId([
+            'rental_id' => $rentalId, 'vehicle_id' => $vOdd,
+            'start_date' => $shortStart->format('Y-m-d H:i:s'),
+            'end_date' => Carbon::today()->addDay()->setTime(13, 0)->format('Y-m-d H:i:s'),
+            'total_days' => 2, 'subtotal' => 500000, 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        // < 24 jam kembali jam 16:30 hari yang sama -> belum lewat 24 jam -> bebas denda
+        $this->postJson('/api/admin/returns/calculate-fine', [
+            'rental_item_id' => $shortItemId,
+            'return_date' => Carbon::today()->toDateString(),
+            'return_time' => '16:30',
+        ])->assertOk()
+            ->assertJsonPath('data.late_hours', 0)
+            ->assertJsonPath('data.late_fine', 0);
+
+        // < 24 jam kembali besok +15 menit (09:15) -> masih toleransi 15 menit -> bebas denda
+        $this->postJson('/api/admin/returns/calculate-fine', [
+            'rental_item_id' => $shortItemId,
+            'return_date' => Carbon::today()->addDay()->toDateString(),
+            'return_time' => '09:15',
+        ])->assertOk()
+            ->assertJsonPath('data.within_grace_period', true)
+            ->assertJsonPath('data.late_hours', 0)
+            ->assertJsonPath('data.late_fine', 0);
+
+        // < 24 jam kembali besok +16 menit (09:16) -> lewat toleransi -> dibulatkan 1 jam (10% * 300k = 30k)
+        $res16m = $this->postJson('/api/admin/returns/calculate-fine', [
+            'rental_item_id' => $shortItemId,
+            'return_date' => Carbon::today()->addDay()->toDateString(),
+            'return_time' => '09:16',
+        ])->assertOk()
+            ->assertJsonPath('data.late_hours', 1);
+        $this->assertEquals(30000, $res16m->json('data.late_fine'));
+
+        // < 24 jam kembali besok +1 jam 5 menit (10:05) -> Opsi A -> 2 jam (60k)
+        $res65m = $this->postJson('/api/admin/returns/calculate-fine', [
+            'rental_item_id' => $shortItemId,
+            'return_date' => Carbon::today()->addDay()->toDateString(),
+            'return_time' => '10:05',
+        ])->assertOk()
+            ->assertJsonPath('data.late_hours', 2);
+        $this->assertEquals(60000, $res65m->json('data.late_fine'));
+
+        // > 24 jam ganjil (Opsi 2): kembali day +1 pukul 22:30 (jam malam diizinkan & masih dalam 48 jam) -> Rp 0
+        $this->postJson('/api/admin/returns/calculate-fine', [
+            'rental_item_id' => $oddItemId,
+            'return_date' => Carbon::today()->addDay()->toDateString(),
+            'return_time' => '22:30',
+        ])->assertOk()
+            ->assertJsonPath('data.late_hours', 0)
+            ->assertJsonPath('data.late_fine', 0);
+
+        // > 24 jam ganjil kembali day +2 pukul 16:00 (telat 7 jam -> Tier 2: 1 hari penuh = 250k)
+        $resTier2 = $this->postJson('/api/admin/returns/calculate-fine', [
+            'rental_item_id' => $oddItemId,
+            'return_date' => Carbon::today()->addDays(2)->toDateString(),
+            'return_time' => '16:00',
+        ])->assertOk()
+            ->assertJsonPath('data.late_hours', 7)
+            ->assertJsonPath('data.late_days', 1);
+        $this->assertEquals(250000, $resTier2->json('data.late_fine'));
+    }
+
+    public function test_konfirmasi_unit_pasca_pengembalian_dan_otomatis_aktif_setelah_24_jam(): void
+    {
+        $d = $this->createActiveRental(2);
+        Sanctum::actingAs($d['admin']);
+
+        // Kembalikan Unit 1 & Unit 2 -> keduanya berstatus 'inspection'
+        foreach ($d['items'] as $itemId) {
+            $this->postJson('/api/admin/returns', [
+                'rental_item_id' => $itemId,
+                'return_date' => $d['end_date'],
+                'return_time' => '09:00',
+                'confirm_payment' => true,
+            ])->assertCreated();
+        }
+
+        $this->assertDatabaseHas('vehicles', ['id' => $d['vehicles'][0], 'status' => 'inspection']);
+        $this->assertDatabaseHas('vehicles', ['id' => $d['vehicles'][1], 'status' => 'inspection']);
+
+        // Admin konfirmasi Unit 1 langsung siap disewa -> status menjadi 'available'
+        $this->putJson("/api/admin/vehicles/{$d['vehicles'][0]}/confirm-inspection", [
+            'decision' => 'available',
+        ])->assertOk()->assertJsonPath('data.status', 'available');
+        $this->assertNull(DB::table('vehicles')->find($d['vehicles'][0])->ready_at);
+
+        // Sebelum 24 jam, Unit 2 masih 'inspection' saat katalog diakses
+        $this->travel(23)->hours();
+        $this->getJson("/api/vehicles/{$d['vehicles'][1]}")->assertOk()->assertJsonPath('data.status', 'inspection');
+
+        // Setelah > 24 jam tanpa konfirmasi admin, sistem otomatis mengubah Unit 2 ke 'available'
+        $this->travel(2)->hours();
+        $this->getJson("/api/vehicles/{$d['vehicles'][1]}")->assertOk()->assertJsonPath('data.status', 'available');
+        $this->assertNull(DB::table('vehicles')->find($d['vehicles'][1])->ready_at);
+    }
+
+    public function test_unit_dikonfirmasi_perlu_perbaikan_tidak_otomatis_aktif_setelah_24_jam(): void
+    {
+        $d = $this->createActiveRental(1);
+        Sanctum::actingAs($d['admin']);
+
+        $this->postJson('/api/admin/returns', [
+            'rental_item_id' => $d['items'][0],
+            'return_date' => $d['end_date'],
+            'return_time' => '09:00',
+            'confirm_payment' => true,
+        ])->assertCreated();
+
+        $this->putJson("/api/admin/vehicles/{$d['vehicles'][0]}/confirm-inspection", [
+            'decision' => 'maintenance',
+        ])->assertOk()->assertJsonPath('data.status', 'maintenance');
+
+        $this->travel(48)->hours();
+        $this->getJson("/api/vehicles/{$d['vehicles'][0]}")->assertOk()->assertJsonPath('data.status', 'maintenance');
     }
 
     public function test_pengembalian_parsial_menagih_pelunasan_saat_unit_terakhir_dan_denda_tidak_memotong_pokok(): void

@@ -18,6 +18,7 @@ class VehicleResource extends JsonResource
             'license_plate' => $this->license_plate,
             'daily_rate' => (float) $this->daily_rate,
             'status' => $this->status,
+            'ready_at' => $this->ready_at?->format('Y-m-d\TH:i:sP'),
             'image_url' => $this->image_url,
             'category' => $this->whenLoaded('category', fn () => [
                 'id' => $this->category->id,

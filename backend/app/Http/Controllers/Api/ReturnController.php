@@ -66,10 +66,17 @@ class ReturnController extends Controller
      */
     public function stats(): JsonResponse
     {
+        Vehicle::syncExpiredInspections();
+
         $totalReturns = RentalReturn::count();
         $totalFines = (float) RentalReturn::sum('fine_amount');
-        $lateReturns = RentalReturn::where('late_days', '>', 0)->count();
-        $onTimeReturns = RentalReturn::where('late_days', 0)->where('fine_amount', 0)->count();
+        $lateReturns = RentalReturn::where(function ($q) {
+            $q->where('late_days', '>', 0)->orWhere('late_hours', '>', 0);
+        })->count();
+        $onTimeReturns = RentalReturn::where('late_days', 0)
+            ->where('late_hours', 0)
+            ->where('fine_amount', 0)
+            ->count();
 
         return response()->json([
             'status' => 'success',
@@ -179,7 +186,8 @@ class ReturnController extends Controller
             // 1. Simpan rekaman pengembalian ke tabel 'returns'
             $returnRecord = RentalReturn::create([
                 'rental_item_id' => $rentalItem->id,
-                'return_date' => $validated['return_date'],
+                'return_date' => $calculation['return_datetime'],
+                'late_hours' => (int) ceil((float) $calculation['late_hours']),
                 'late_days' => $calculation['late_days'],
                 'fine_amount' => $calculation['total_fine'],
                 'damage_notes' => $validated['damage_notes'] ?? null,
@@ -188,8 +196,13 @@ class ReturnController extends Controller
             // 2. Ubah status item sewa menjadi 'returned'
             $rentalItem->update(['status' => 'returned']);
 
-            // 3. Kembalikan status fisik armada menjadi 'available'
-            Vehicle::where('id', $rentalItem->vehicle_id)->update(['status' => 'available']);
+            // 3. Unit masuk status 'inspection' (menunggu konfirmasi admin: siap disewa vs perbaikan;
+            //    otomatis berubah menjadi 'available' apabila melewati 24 jam tanpa konfirmasi perbaikan).
+            $readyAt = now()->addHours((int) config('rental.buffer_hours', 24));
+            Vehicle::where('id', $rentalItem->vehicle_id)->update([
+                'status' => 'inspection',
+                'ready_at' => $readyAt,
+            ]);
 
             $paymentMethod = $validated['payment_method'] ?? $validated['fine_payment_method'] ?? 'cash';
 
@@ -281,37 +294,52 @@ class ReturnController extends Controller
     }
 
     /**
-     * Logika inti kalkulasi denda sesuai aturan spesifik:
+     * Logika inti kalkulasi denda sesuai aturan spesifik berbasis datetime:
+     * - Batas jatuh tempo: max(end_date, start_date + total_days * 24 jam) (Opsi 2).
+     * - Toleransi keterlambatan 15 menit (Opsi A): 0-15 mnt = 0 jam, >= 16 mnt dibulatkan ke atas per jam.
      * - Keterlambatan <= 6 jam: 10% per jam dari tarif sewa harian.
      * - Keterlambatan > 6 jam: dihitung sewa harian penuh (pembulatan ke atas per 24 jam).
-     *   Contoh: telat 1 hari 4 jam (28 jam) dihitung denda 2 hari sewa penuh.
      */
     private function calculateFines(RentalItem $rentalItem, array $inputs): array
     {
+        $tz = config('app.timezone', 'Asia/Makassar');
         $dailyRate = (float) $rentalItem->vehicle->daily_rate;
+        $graceMinutes = (int) config('rental.grace_period_minutes', 15);
         $lateHours = 0;
+        $diffMinutes = 0;
+
+        if (! empty($inputs['return_time'])) {
+            $returnTime = strlen($inputs['return_time']) === 5
+                ? $inputs['return_time'] . ':00'
+                : $inputs['return_time'];
+            $actualReturnDateTime = Carbon::parse(substr((string) $inputs['return_date'], 0, 10) . ' ' . $returnTime, $tz)
+                ->setTimezone($tz)
+                ->startOfMinute();
+        } elseif (preg_match('/\d{2}:\d{2}/', (string) $inputs['return_date'])) {
+            $actualReturnDateTime = Carbon::parse((string) $inputs['return_date'], $tz)
+                ->setTimezone($tz)
+                ->startOfMinute();
+        } else {
+            $actualReturnDateTime = Carbon::parse(substr((string) $inputs['return_date'], 0, 10) . ' ' . now($tz)->format('H:i:00'), $tz)
+                ->startOfMinute();
+        }
+
+        $deadlineDateTime = $rentalItem->effectiveEndAt()->copy()->setTimezone($tz)->startOfMinute();
 
         if (isset($inputs['late_hours']) && is_numeric($inputs['late_hours'])) {
             $lateHours = max(0, (float) $inputs['late_hours']);
-        } else {
-            // Hitung otomatis selisih waktu antara end_date (23:59:59) dengan return_date + return_time
-            $returnTime = ! empty($inputs['return_time']) ? $inputs['return_time'] : '23:59:59';
-            if (strlen($returnTime) === 5) {
-                $returnTime .= ':00';
-            }
-
-            $endDateTime = Carbon::parse($rentalItem->end_date)->endOfDay();
-            $actualReturnDateTime = Carbon::parse($inputs['return_date'] . ' ' . $returnTime);
-
-            if ($actualReturnDateTime->greaterThan($endDateTime)) {
-                $diffInMinutes = $endDateTime->diffInMinutes($actualReturnDateTime);
-                $lateHours = ceil($diffInMinutes / 60);
+        } elseif ($actualReturnDateTime->greaterThan($deadlineDateTime)) {
+            $diffMinutes = (int) $deadlineDateTime->diffInMinutes($actualReturnDateTime);
+            if ($diffMinutes > $graceMinutes) {
+                $lateHours = (int) ceil($diffMinutes / 60);
             }
         }
 
         $lateDays = 0;
         $lateFine = 0.00;
-        $tierDescription = 'Tepat waktu';
+        $tierDescription = ($diffMinutes > 0 && $diffMinutes <= $graceMinutes)
+            ? "Tepat waktu (toleransi {$diffMinutes} menit <= {$graceMinutes} menit)"
+            : 'Tepat waktu';
 
         if ($lateHours > 0) {
             if ($lateHours <= 6) {
@@ -322,7 +350,6 @@ class ReturnController extends Controller
                 $tierDescription = "Tarif per jam (10% x Rp " . number_format($dailyRate, 0, ',', '.') . " x {$lateHours} jam)";
             } else {
                 // Tier 2: > 6 jam dihitung sewa harian penuh, pembulatan ke atas per 24 jam
-                // Contoh: 28 jam (1 hari 4 jam) -> ceil(28/24) = 2 hari
                 $lateDays = (int) ceil($lateHours / 24);
                 $lateFine = round($lateDays * $dailyRate, 2);
                 $tierDescription = "Tarif harian penuh ({$lateDays} hari x Rp " . number_format($dailyRate, 0, ',', '.') . ")";
@@ -339,8 +366,13 @@ class ReturnController extends Controller
             'vehicle_name' => $rentalItem->vehicle->name,
             'license_plate' => $rentalItem->vehicle->license_plate,
             'daily_rate' => $dailyRate,
-            'end_date' => $rentalItem->end_date->format('Y-m-d'),
-            'return_date' => $inputs['return_date'],
+            'end_date' => $rentalItem->end_date->format('Y-m-d H:i'),
+            'effective_end_date' => $deadlineDateTime->format('Y-m-d H:i'),
+            'grace_deadline' => $deadlineDateTime->copy()->addMinutes($graceMinutes)->format('Y-m-d H:i'),
+            'return_date' => $actualReturnDateTime->format('Y-m-d H:i'),
+            'return_datetime' => $actualReturnDateTime->format('Y-m-d H:i:s'),
+            'late_minutes' => $diffMinutes,
+            'within_grace_period' => $diffMinutes > 0 && $diffMinutes <= $graceMinutes,
             'late_hours' => $lateHours,
             'late_days' => $lateDays,
             'late_fine' => $lateFine,

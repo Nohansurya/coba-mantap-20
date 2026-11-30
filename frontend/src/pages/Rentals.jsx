@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { getRentals } from "../services/rentalService";
-import { rupiah } from "../utils/format";
+import { formatDateTime, rupiah } from "../utils/format";
 import { IconCar, IconPlus } from "../components/Icons";
 
 export default function Rentals() {
@@ -157,7 +157,36 @@ export default function Rentals() {
                       })}
                     </span>
                   </div>
-                  <div>{renderStatus(rental.status)}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {rental.status !== "cancelled" && rental.cancellation_status === "requested" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        {rental.refund_eligible
+                          ? "Ajuan Batal (Berhak Refund 50% DP)"
+                          : "Ajuan Batal Menunggu Admin"}
+                      </span>
+                    )}
+                    {rental.status !== "cancelled" && rental.cancellation_status === "rejected" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-700/40 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                        Ajuan Batal Ditolak
+                      </span>
+                    )}
+                    {rental.status === "cancelled" && rental.dp_refund_status === "pending" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/40 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        Refund 50% DP Diproses
+                      </span>
+                    )}
+                    {rental.status === "cancelled" && rental.dp_refund_status === "refunded" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                        Refund 50% DP Selesai
+                      </span>
+                    )}
+                    {rental.status === "cancelled" && rental.dp_refund_status === "forfeited" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-700/40 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                        DP Hangus 100%
+                      </span>
+                    )}
+                    {renderStatus(rental.status)}
+                  </div>
                 </div>
 
                 <div className="p-5">
@@ -174,7 +203,7 @@ export default function Rentals() {
                                 {item.vehicle?.name ?? "Unit Kendaraan"}
                               </p>
                               <p className="text-xs text-slate-500 dark:text-slate-400">
-                                {item.start_date} s/d {item.end_date} ({item.total_days} hari)
+                                {formatDateTime(item.start_date)} s/d {formatDateTime(item.end_date)} ({item.total_days} hari)
                                 {item.addons?.length > 0 && (
                                   <span className="text-blue-600 dark:text-blue-400 ml-1 font-medium">
                                     • {item.addons.map((a) => a.addon_name).join(", ")}

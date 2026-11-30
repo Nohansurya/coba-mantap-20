@@ -31,17 +31,17 @@ class RentalCheckoutTest extends TestCase
         ]);
     }
 
-    private function day(int $offset): string
+    private function day(int $offset, int $hour = 9, int $minute = 0): string
     {
-        return Carbon::today()->addDays($offset)->toDateString();
+        return Carbon::today()->addDays($offset)->setTime($hour, $minute)->format('Y-m-d H:i');
     }
 
-    private function item(int $vehicleId, int $startOffset, int $endOffset, array $addons = []): array
+    private function item(int $vehicleId, int $startOffset, int $endOffset, array $addons = [], int $startHour = 9, int $endHour = 9): array
     {
         return [
             'vehicle_id' => $vehicleId,
-            'start_date' => $this->day($startOffset),
-            'end_date' => $this->day($endOffset),
+            'start_date' => $this->day($startOffset, $startHour),
+            'end_date' => $this->day($endOffset, $endHour),
             'addons' => $addons,
         ];
     }
@@ -131,14 +131,76 @@ class RentalCheckoutTest extends TestCase
             ->assertJsonValidationErrors(['items.0.vehicle_id']);
     }
 
-    public function test_tanggal_bersebelahan_tanpa_tumpang_tindih_boleh(): void
+    public function test_tanggal_bersebelahan_wajib_jeda_buffer_24_jam(): void
     {
         $avanza = $this->makeVehicle();
         Sanctum::actingAs(User::factory()->create());
 
+        // Booking 1: day+5 09:00 s/d day+8 09:00 (terblokir s/d day+9 09:00 karena buffer 24 jam)
         $this->postJson('/api/rentals', ['items' => [$this->item($avanza, 5, 8)]])->assertCreated();
+
+        // Di dalam jeda 24 jam (day+8 12:00) ditolak
+        $this->postJson('/api/rentals', ['items' => [$this->item($avanza, 8, 10, [], 12, 12)]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.vehicle_id']);
+
+        // Tepat setelah jeda 24 jam (day+9 09:00) diterima
         $this->postJson('/api/rentals', ['items' => [$this->item($avanza, 9, 11)]])->assertCreated();
+
+        // Sebelum booking 1 dengan selesai day+4 09:00 (jeda 24 jam s/d day+5 09:00) diterima
         $this->postJson('/api/rentals', ['items' => [$this->item($avanza, 2, 4)]])->assertCreated();
+    }
+
+    public function test_sewa_kurang_dari_24_jam_dan_lebih_dari_24_jam_ganjil_dibulatkan_sesuai_aturan(): void
+    {
+        $avanza = $this->makeVehicle(300000, 'available', 'DK 3333 CC');
+        $brio = $this->makeVehicle(250000, 'available', 'DK 4444 DD');
+        Sanctum::actingAs(User::factory()->create());
+
+        // < 24 jam (09:00 - 15:00 = 6 jam) -> tetap dibulatkan 1 hari (300.000)
+        $resShort = $this->postJson('/api/rentals', [
+            'items' => [$this->item($avanza, 5, 5, [], 9, 15)],
+        ])->assertCreated();
+        $resShort->assertJsonPath('items.0.total_days', 1);
+        $this->assertEquals(300000, (float) $resShort->json('grand_total'));
+
+        // > 24 jam ganjil (day+5 09:00 s/d day+6 13:00 = 28 jam) -> dibulatkan 2 hari (500.000)
+        $resOdd = $this->postJson('/api/rentals', [
+            'items' => [$this->item($brio, 5, 6, [], 9, 13)],
+        ])->assertCreated();
+        $resOdd->assertJsonPath('items.0.total_days', 2);
+        $this->assertEquals(500000, (float) $resOdd->json('grand_total'));
+    }
+
+    public function test_validasi_jam_operasional_dan_same_day_minimal_2_jam(): void
+    {
+        $this->travelTo(Carbon::today()->setTime(10, 0));
+
+        $avanza = $this->makeVehicle();
+        Sanctum::actingAs(User::factory()->create());
+
+        // Same-day < 2 jam dari 10:00 (misal 11:30) ditolak
+        $this->postJson('/api/rentals', ['items' => [[
+            'vehicle_id' => $avanza,
+            'start_date' => Carbon::today()->setTime(11, 30)->format('Y-m-d H:i'),
+            'end_date' => Carbon::today()->setTime(18, 0)->format('Y-m-d H:i'),
+        ]]])->assertUnprocessable()->assertJsonValidationErrors(['items.0.start_date']);
+
+        // Jam operasional di luar 07:00 - 21:00 ditolak
+        $this->postJson('/api/rentals', ['items' => [
+            $this->item($avanza, 3, 4, [], 6, 12),
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['items.0.start_date']);
+
+        $this->postJson('/api/rentals', ['items' => [
+            $this->item($avanza, 3, 4, [], 9, 22),
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['items.0.end_date']);
+
+        // Same-day >= 2 jam (12:00 - 18:00 WITA) berhasil (dibulatkan 1 hari)
+        $this->postJson('/api/rentals', ['items' => [[
+            'vehicle_id' => $avanza,
+            'start_date' => Carbon::today()->setTime(12, 0)->format('Y-m-d H:i'),
+            'end_date' => Carbon::today()->setTime(18, 0)->format('Y-m-d H:i'),
+        ]]])->assertCreated()->assertJsonPath('items.0.total_days', 1);
     }
 
     public function test_unit_yang_sama_dua_kali_dalam_satu_keranjang_bentrok(): void

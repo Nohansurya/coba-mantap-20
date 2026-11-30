@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/rentals', [RentalController::class, 'store']);
     Route::get('/rentals/{rental}', [RentalController::class, 'show']);
     Route::put('/rentals/{rental}/cancel', [RentalController::class, 'cancel']);
+    Route::post('/rentals/{rental}/cancel-request', [RentalController::class, 'requestCancellation']);
 
     // [Anggota 2] Payments
     Route::post('/payments', [PaymentController::class, 'store']);
@@ -55,6 +56,7 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::get('/vehicles/summary', [VehicleController::class, 'adminSummary']);
     Route::get('/vehicles', [VehicleController::class, 'adminIndex']);
     Route::post('/vehicles', [VehicleController::class, 'store']);
+    Route::put('/vehicles/{vehicle}/confirm-inspection', [VehicleController::class, 'confirmInspection']);
     Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update']);
     Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy']);
 
@@ -68,9 +70,12 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::put('/payments/{payment}/verify', [PaymentController::class, 'verify']);
     Route::put('/payments/{payment}/reject', [PaymentController::class, 'reject']);
 
-    // Transaksi sewa & Serah terima armada (Handover)
+    // Transaksi sewa & Serah terima armada (Handover) & Pembatalan
     Route::get('/rentals', [RentalController::class, 'adminIndex']);
     Route::put('/rentals/{rental}/handover', [RentalController::class, 'handover']);
+    Route::put('/rentals/{rental}/cancellation-decision', [RentalController::class, 'reviewCancellation']);
+    Route::put('/rentals/{rental}/force-cancel', [RentalController::class, 'adminCancel']);
+    Route::post('/rentals/{rental}/complete-refund', [RentalController::class, 'completeRefund']);
 
     // Pengembalian armada (Returns) & Perhitungan Denda
     Route::get('/returns', [ReturnController::class, 'index']);

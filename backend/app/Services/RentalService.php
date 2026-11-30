@@ -16,7 +16,7 @@ class RentalService
      * Checkout keranjang: 1 invoice (rentals) berisi banyak unit (rental_items).
      *
      * Semua langkah berjalan di dalam SATU transaksi. Kalau ada item yang bentrok
-     * tanggal / tidak valid, ValidationException dilempar dan SELURUH transaksi
+     * jadwal / tidak valid, ValidationException dilempar dan SELURUH transaksi
      * di-rollback, jadi tidak pernah ada invoice setengah jadi di database.
      *
      * @param  array{notes?: string|null, items: array<int, array<string, mixed>>}  $data
@@ -24,6 +24,8 @@ class RentalService
     public function checkout(User $user, array $data): Rental
     {
         return DB::transaction(function () use ($user, $data) {
+            Vehicle::syncExpiredInspections();
+
             $rental = Rental::create([
                 'booking_code' => $this->generateBookingCode(),
                 'user_id' => $user->id,
@@ -32,6 +34,7 @@ class RentalService
                 'notes' => $data['notes'] ?? null,
             ]);
 
+            $tz = config('app.timezone', 'Asia/Makassar');
             $grandTotal = 0.0;
 
             foreach ($data['items'] as $index => $item) {
@@ -41,22 +44,33 @@ class RentalService
                 // dipaksa antre, jadi cek bentrok di bawah ini tidak bisa "kebobolan".
                 $vehicle = Vehicle::whereKey($item['vehicle_id'])->lockForUpdate()->firstOrFail();
 
+                if ($vehicle->status === 'inspection' && $vehicle->ready_at && $vehicle->ready_at->lessThanOrEqualTo(now())) {
+                    $vehicle->update(['status' => 'available', 'ready_at' => null]);
+                }
+
                 if ($vehicle->status === 'maintenance') {
                     throw ValidationException::withMessages([
                         $field => "Kendaraan {$vehicle->name} sedang dalam perawatan.",
                     ]);
                 }
 
-                $start = Carbon::parse($item['start_date'])->startOfDay();
-                $end = Carbon::parse($item['end_date'])->startOfDay();
+                $start = Carbon::parse($item['start_date'], $tz)->setTimezone($tz)->startOfMinute();
+                $end = Carbon::parse($item['end_date'], $tz)->setTimezone($tz)->startOfMinute();
 
-                if ($this->hasConflict($vehicle->id, $start, $end)) {
+                if ($vehicle->status === 'inspection' && $vehicle->ready_at && $start->lessThan($vehicle->ready_at)) {
                     throw ValidationException::withMessages([
-                        $field => "Kendaraan {$vehicle->name} sudah dipesan pada tanggal tersebut.",
+                        $field => "Kendaraan {$vehicle->name} baru dikembalikan dan baru siap disewa mulai {$vehicle->ready_at->format('d/m/Y H:i')} WITA (atau setelah dikonfirmasi admin).",
                     ]);
                 }
 
-                $days = (int) round(abs($start->diffInDays($end)));
+                $days = RentalItem::computeBillingDays($start, $end);
+
+                if ($this->hasConflict($vehicle->id, $start, $end, $days)) {
+                    throw ValidationException::withMessages([
+                        $field => "Kendaraan {$vehicle->name} sudah dipesan atau masih dalam masa jeda 24 jam pada jadwal tersebut.",
+                    ]);
+                }
+
                 $subtotal = (float) $vehicle->daily_rate * $days;
 
                 // Hitung add-on dari config (harga tidak pernah dipercaya dari client).
@@ -71,8 +85,8 @@ class RentalService
 
                 $rentalItem = $rental->items()->create([
                     'vehicle_id' => $vehicle->id,
-                    'start_date' => $start->toDateString(),
-                    'end_date' => $end->toDateString(),
+                    'start_date' => $start->format('Y-m-d H:i:s'),
+                    'end_date' => $end->format('Y-m-d H:i:s'),
                     'total_days' => $days,
                     'subtotal' => $subtotal,
                     'status' => 'pending',
@@ -92,24 +106,35 @@ class RentalService
     }
 
     /**
-     * Anti-overlapping: dua rentang tanggal bertumpuk bila
-     *   start_lama <= end_baru  DAN  end_lama >= start_baru
-     * (menangkap semua jenis tumpang-tindih, termasuk booking lama yang
-     * membungkus seluruh rentang baru). Batas tanggal dianggap inklusif.
+     * Anti-overlapping berbasis datetime dengan buffer 24 jam setelah sewa berakhir efektif:
+     *   start_lama < effective_end_baru + 24h  DAN  effective_end_lama + 24h > start_baru
      *
      * Yang diabaikan: item yang sudah dikembalikan, dan item dari invoice
      * yang dibatalkan. Item dari keranjang yang sedang diproses ikut terhitung
      * karena sudah tersimpan di dalam transaksi yang sama.
      */
-    private function hasConflict(int $vehicleId, Carbon $start, Carbon $end): bool
+    private function hasConflict(int $vehicleId, Carbon $start, Carbon $end, int $days): bool
     {
-        return RentalItem::query()
+        $bufferHours = (int) config('rental.buffer_hours', 24);
+        $newEffectiveEnd = RentalItem::computeEffectiveEnd($start, $end, $days);
+        $newBlockedUntil = $newEffectiveEnd->copy()->addHours($bufferHours);
+
+        $activeItems = RentalItem::query()
             ->where('vehicle_id', $vehicleId)
             ->where('status', '!=', 'returned')
             ->whereHas('rental', fn ($q) => $q->where('status', '!=', 'cancelled'))
-            ->where('start_date', '<=', $end->toDateString())
-            ->where('end_date', '>=', $start->toDateString())
-            ->exists();
+            ->get(['id', 'start_date', 'end_date', 'total_days']);
+
+        foreach ($activeItems as $existing) {
+            $existingStart = $existing->start_date;
+            $existingBlockedUntil = $existing->effectiveEndAt()->copy()->addHours($bufferHours);
+
+            if ($existingStart->lessThan($newBlockedUntil) && $existingBlockedUntil->greaterThan($start)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -120,7 +145,10 @@ class RentalService
     {
         $prefix = 'INV-'.now()->format('Ym').'-';
 
-        $last = Rental::where('booking_code', 'like', $prefix.'%')->max('booking_code');
+        $last = Rental::where('booking_code', 'like', $prefix.'%')
+            ->orderByDesc('booking_code')
+            ->value('booking_code');
+
         $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
 
         return $prefix.str_pad((string) $next, 3, '0', STR_PAD_LEFT);

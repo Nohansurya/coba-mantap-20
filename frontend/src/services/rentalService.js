@@ -16,9 +16,15 @@ export async function getRental(id) {
   return res.data;
 }
 
-// Customer: Batalkan pesanan sewa (hanya jika masih pending)
-export async function cancelRental(id) {
-  const res = await api.put(`/rentals/${id}/cancel`);
+// Customer: Batalkan pesanan sewa langsung (hanya jika masih pending)
+export async function cancelRental(id, reason = null) {
+  const res = await api.put(`/rentals/${id}/cancel`, reason ? { reason } : {});
+  return res.data;
+}
+
+// Customer: Ajukan pembatalan untuk pesanan 'approved' (>= H-1 refund 50% DP wajib rekening; < H-1 hangus 100%)
+export async function requestRentalCancellation(id, payload) {
+  const res = await api.post(`/rentals/${id}/cancel-request`, payload);
   return res.data;
 }
 
@@ -53,9 +59,20 @@ export async function rejectPayment(paymentId, reason) {
 }
 
 // Admin: Ambil daftar transaksi sewa untuk pemantauan & serah terima
-export async function getAdminRentals(status = "", page = 1, search = "", perPage = null) {
+export async function getAdminRentals(
+  status = "",
+  page = 1,
+  search = "",
+  perPage = null,
+  cancellationStatus = "",
+  dpRefundStatus = "",
+  excludeCancellationRequested = false
+) {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
+  if (cancellationStatus) params.set("cancellation_status", cancellationStatus);
+  if (dpRefundStatus) params.set("dp_refund_status", dpRefundStatus);
+  if (excludeCancellationRequested) params.set("exclude_cancellation_requested", "1");
   if (page) params.set("page", String(page));
   if (search) params.set("q", search);
   if (perPage) params.set("per_page", String(perPage));
@@ -68,5 +85,26 @@ export async function getAdminRentals(status = "", page = 1, search = "", perPag
 // Admin: Eksekusi Serah Terima Armada (Handover kunci & unit fisik).
 export async function handoverRental(rentalId, items) {
   const res = await api.put(`/admin/rentals/${rentalId}/handover`, { items });
+  return res.data;
+}
+
+// Admin: Setujui atau tolak pengajuan pembatalan booking dari penyewa.
+export async function reviewRentalCancellation(rentalId, decision, adminNote = "") {
+  const res = await api.put(`/admin/rentals/${rentalId}/cancellation-decision`, {
+    decision,
+    admin_note: adminNote || null,
+  });
+  return res.data;
+}
+
+// Admin: Selesaikan transfer refund 50% DP (Tahap 2) dengan bukti transfer.
+export async function completeRentalRefund(rentalId, formData) {
+  const res = await api.post(`/admin/rentals/${rentalId}/complete-refund`, formData);
+  return res.data;
+}
+
+// Admin: Batalkan transaksi secara langsung tanpa pengajuan user (transaksi tidak sah).
+export async function forceCancelRental(rentalId, reason) {
+  const res = await api.put(`/admin/rentals/${rentalId}/force-cancel`, { reason });
   return res.data;
 }

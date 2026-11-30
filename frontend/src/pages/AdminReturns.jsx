@@ -19,8 +19,10 @@ import {
 import { extractErrors } from "../services/api";
 import { returnService } from "../services/returnService";
 import { getAdminRentals } from "../services/rentalService";
+import { confirmVehicleInspection, getAdminVehicles } from "../services/vehicleService";
 import ReturnModal from "../components/ReturnModal";
-import { rupiah } from "../utils/format";
+import { formatDateTime, formatRemainingHours, rupiah } from "../utils/format";
+import { getEffectiveEndDate } from "../utils/pricing";
 
 export default function AdminReturns() {
   const { user } = useAuth();
@@ -32,6 +34,11 @@ export default function AdminReturns() {
   const [activeRentals, setActiveRentals] = useState([]);
   const [loadingActive, setLoadingActive] = useState(true);
   const [isSyncingActive, setIsSyncingActive] = useState(false);
+
+  // State untuk Tab Konfirmasi Kesiapan Unit (status 'inspection')
+  const [inspectionVehicles, setInspectionVehicles] = useState([]);
+  const [loadingInspection, setLoadingInspection] = useState(true);
+  const [confirmingVehicleId, setConfirmingVehicleId] = useState(null);
 
   // State untuk Tab 2: Riwayat Pengembalian
   const [returnsList, setReturnsList] = useState([]);
@@ -77,6 +84,19 @@ export default function AdminReturns() {
     }
   }, []);
 
+  // Fetch Unit Dalam Masa Konfirmasi Pasca-Pengembalian ('inspection')
+  const fetchInspectionVehicles = useCallback(async () => {
+    setLoadingInspection(true);
+    try {
+      const res = await getAdminVehicles({ status: "inspection", per_page: 50 });
+      setInspectionVehicles(res.data ?? []);
+    } catch (err) {
+      console.error("Gagal memuat unit menunggu konfirmasi:", err);
+    } finally {
+      setLoadingInspection(false);
+    }
+  }, []);
+
   // Fetch Riwayat Pengembalian
   const fetchReturnsHistory = useCallback(async (isSilent = false) => {
     const params = {
@@ -110,9 +130,10 @@ export default function AdminReturns() {
   useEffect(() => {
     if (user?.role === "admin") {
       fetchActiveRentals();
+      fetchInspectionVehicles();
       fetchReturnsHistory();
     }
-  }, [user, fetchActiveRentals, fetchReturnsHistory]);
+  }, [user, fetchActiveRentals, fetchInspectionVehicles, fetchReturnsHistory]);
 
   // Hitung agregat unit aktif yang belum dikembalikan
   const activeItemsList = activeRentals.flatMap((rental) =>
@@ -140,7 +161,22 @@ export default function AdminReturns() {
   const handleReturnSuccess = (res) => {
     setActionSuccess(res.message || "Pengembalian unit berhasil dicatat!");
     fetchActiveRentals();
+    fetchInspectionVehicles();
     fetchReturnsHistory();
+  };
+
+  const handleConfirmVehicle = async (vehicle, decision) => {
+    setConfirmingVehicleId(vehicle.id);
+    setErrorMsg(null);
+    try {
+      const res = await confirmVehicleInspection(vehicle.id, decision);
+      setActionSuccess(res.message || `Status ${vehicle.name} berhasil diperbarui.`);
+      fetchInspectionVehicles();
+    } catch (err) {
+      setErrorMsg(extractErrors(err).message);
+    } finally {
+      setConfirmingVehicleId(null);
+    }
   };
 
   return (
@@ -152,6 +188,7 @@ export default function AdminReturns() {
         icon={<IconRotateCcw className="w-5 h-5 text-blue-600 dark:text-blue-400" />}
         onRefresh={() => {
           fetchActiveRentals(false);
+          fetchInspectionVehicles();
           fetchReturnsHistory(false);
         }}
         isSyncing={isSyncingActive || isSyncingReturns}
@@ -161,6 +198,12 @@ export default function AdminReturns() {
             label: "Unit Aktif Siap Kembali",
             icon: <IconCar className="w-4 h-4 text-amber-500" />,
             badge: activeItemsList.length,
+          },
+          {
+            id: "inspection_queue",
+            label: "Konfirmasi Kesiapan Unit",
+            icon: <IconClock className="w-4 h-4 text-indigo-500" />,
+            badge: inspectionVehicles.length,
           },
           {
             id: "history",
@@ -316,6 +359,25 @@ export default function AdminReturns() {
         )}
       </div>
 
+      {/* Banner Pintasan Konfirmasi Unit Pasca-Pengembalian */}
+      {inspectionVehicles.length > 0 && activeTab !== "inspection_queue" && (
+        <div className="p-4 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-700/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start sm:items-center gap-2.5 text-indigo-900 dark:text-indigo-200">
+            <IconClock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span>
+              Ada <strong>{inspectionVehicles.length} unit</strong> baru selesai dikembalikan yang menunggu konfirmasi admin (<strong>Siap Disewa</strong> atau <strong>Perlu Perbaikan</strong>). Jika lewat 24 jam tanpa konfirmasi, unit otomatis aktif kembali.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("inspection_queue")}
+            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shrink-0 transition"
+          >
+            Konfirmasi Sekarang
+          </button>
+        </div>
+      )}
+
       {/* KONTEN TAB 1: UNIT AKTIF SIAP DIKEMBALIKAN */}
       {activeTab === "active_units" && (
         <div className="space-y-4">
@@ -349,7 +411,8 @@ export default function AdminReturns() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredActiveItems.map((item) => {
-                const isOverdue = new Date() > new Date(`${item.end_date}T23:59:59`);
+                const effectiveDeadline = getEffectiveEndDate(item.start_date, item.end_date, item.total_days);
+                const isOverdue = effectiveDeadline ? Date.now() > effectiveDeadline.getTime() : false;
                 return (
                   <div
                     key={item.id}
@@ -401,14 +464,14 @@ export default function AdminReturns() {
                             {item.rental?.user?.name}
                           </span>
                         </div>
-                        <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                        <div className="flex justify-between text-slate-600 dark:text-slate-400 gap-2">
                           <span>Batas Sewa:</span>
                           <span
-                            className={`font-bold ${
+                            className={`font-bold text-right ${
                               isOverdue ? "text-rose-600 dark:text-rose-400" : "text-slate-800 dark:text-slate-200"
                             }`}
                           >
-                            {item.end_date}
+                            {formatDateTime(effectiveDeadline || item.end_date)}
                           </span>
                         </div>
                         <div className="flex justify-between text-slate-600 dark:text-slate-400">
@@ -431,6 +494,112 @@ export default function AdminReturns() {
                       <IconRotateCcw className="w-4 h-4" />
                       <span>Inspeksi Pengembalian Unit</span>
                     </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* KONTEN TAB 2: KONFIRMASI KESIAPAN UNIT PASCA-PENGEMBALIAN */}
+      {activeTab === "inspection_queue" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-[#1E293B] dark:text-[#F1F5F9]">
+                Unit Menunggu Konfirmasi Kesiapan Armada
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Konfirmasi apakah unit langsung siap disewa kembali atau perlu masuk perbaikan. Tanpa konfirmasi selama &gt; 24 jam, unit otomatis berubah menjadi Tersedia.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchInspectionVehicles}
+              className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline"
+            >
+              <IconRefresh className="w-3.5 h-3.5" />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {loadingInspection ? (
+            <div className="p-12 text-center bg-white dark:bg-[#1E293B] rounded-xl border border-slate-200 dark:border-white/10">
+              <span className="text-sm text-slate-500">Memuat daftar konfirmasi unit...</span>
+            </div>
+          ) : inspectionVehicles.length === 0 ? (
+            <div className="p-12 text-center bg-white dark:bg-[#1E293B] rounded-xl border border-dashed border-slate-300 dark:border-white/10">
+              <IconCheckCircle className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+              <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">
+                Semua unit pasca-pengembalian sudah dikonfirmasi
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Tidak ada unit yang menunggu konfirmasi siap disewa / perbaikan saat ini.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {inspectionVehicles.map((v) => {
+                const busy = confirmingVehicleId === v.id;
+                return (
+                  <div
+                    key={v.id}
+                    className="p-5 rounded-xl bg-white dark:bg-[#1E293B] border border-indigo-200 dark:border-indigo-700/40 shadow-sm flex flex-col justify-between space-y-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded font-mono text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                          {v.license_plate}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40">
+                          <IconClock className="w-3 h-3" />
+                          <span>{formatRemainingHours(v.ready_at) || "Menunggu Konfirmasi"}</span>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 mt-3">
+                        <img
+                          src={v.image_url}
+                          alt={v.name}
+                          className="w-16 h-12 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                        />
+                        <div>
+                          <h4 className="font-bold text-slate-900 dark:text-slate-100 text-sm">{v.name}</h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {v.category?.name || "Armada"} • {rupiah(v.daily_rate)}/hari
+                          </p>
+                        </div>
+                      </div>
+
+                      {v.ready_at && (
+                        <p className="mt-3 pt-2.5 border-t border-slate-100 dark:border-white/10 text-[11px] text-slate-500 dark:text-slate-400">
+                          Otomatis aktif pada:{" "}
+                          <strong className="text-slate-700 dark:text-slate-200">
+                            {formatDateTime(v.ready_at)}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleConfirmVehicle(v, "available")}
+                        className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition disabled:opacity-50"
+                      >
+                        Siap Disewa
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleConfirmVehicle(v, "maintenance")}
+                        className="py-2 px-3 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-100 font-bold text-xs transition disabled:opacity-50"
+                      >
+                        Perlu Perbaikan
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -475,7 +644,7 @@ export default function AdminReturns() {
                     return (
                       <tr key={ret.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
                         <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {ret.return_date}
+                          {formatDateTime(ret.return_date)}
                         </td>
                         <td className="py-3.5 px-4">
                           <span className="font-bold text-slate-900 dark:text-slate-100 block">
@@ -499,11 +668,15 @@ export default function AdminReturns() {
                         <td className="py-3.5 px-4">
                           {ret.late_days > 0 ? (
                             <span className="px-2 py-0.5 rounded-full font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40">
-                              Telat {ret.late_days} Hari
+                              Telat {ret.late_days} Hari{ret.late_hours ? ` (${ret.late_hours} Jam)` : ""}
+                            </span>
+                          ) : ret.late_hours > 0 ? (
+                            <span className="px-2 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40">
+                              Telat {ret.late_hours} Jam
                             </span>
                           ) : fineNum > 0 ? (
                             <span className="px-2 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40">
-                              Telat Jam / Rusak
+                              Denda Fisik
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">

@@ -1,13 +1,21 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import HandoverModal from "../components/HandoverModal";
 import PaymentModal from "../components/PaymentModal";
 import ReturnModal from "../components/ReturnModal";
 import ReviewModal from "../components/ReviewModal";
 import TermsAndConditionsModal from "../components/TermsAndConditionsModal";
 import api, { extractErrors } from "../services/api";
-import { cancelRental, getRental, handoverRental } from "../services/rentalService";
-import { rupiah } from "../utils/format";
+import {
+  cancelRental,
+  completeRentalRefund,
+  forceCancelRental,
+  getRental,
+  requestRentalCancellation,
+  reviewRentalCancellation,
+} from "../services/rentalService";
+import { formatDateTime, parseAppDateTime, rupiah } from "../utils/format";
 import {
   IconShield,
   IconCalendar,
@@ -51,15 +59,31 @@ export default function RentalDetail() {
   // Modal Ulasan Armada
   const [reviewTarget, setReviewTarget] = useState(null); // { vehicle, rentalItem, existingReview }
 
-  // State Handover Khusus Admin
-  const [handoverBusy, setHandoverBusy] = useState(false);
-  const [handoverError, setHandoverError] = useState(null);
+  // State Handover & Pembatalan Modal
+  const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [handoverSuccess, setHandoverSuccess] = useState(null);
+
+  // Modal Pengajuan Batal (Customer) atau Aksi Batal/Review/Refund (Admin)
+  const [cancelRequestOpen, setCancelRequestOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [refundBankName, setRefundBankName] = useState("");
+  const [refundAccountNumber, setRefundAccountNumber] = useState("");
+  const [refundAccountHolder, setRefundAccountHolder] = useState("");
+  const [acceptDpForfeiture, setAcceptDpForfeiture] = useState(false);
+  const [adminActionModal, setAdminActionModal] = useState(null); // { mode: 'approve'|'reject'|'force_cancel' }
+  const [adminCancelNote, setAdminCancelNote] = useState("");
+  const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [refundProofFile, setRefundProofFile] = useState(null);
+  const [refundNote, setRefundNote] = useState("");
+  const [modalActionBusy, setModalActionBusy] = useState(false);
+  const [modalActionError, setModalActionError] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const fetchRental = useCallback(async () => {
     try {
       setError(null);
       const data = await getRental(id);
+      setNowMs(Date.now());
       setRental(data);
     } catch (err) {
       setError(
@@ -92,26 +116,114 @@ export default function RentalDetail() {
     }
   };
 
-  // Eksekusi Serah Terima oleh Admin langsung dari halaman detail invoice
-  const handleDirectHandover = async () => {
-    if (
-      !window.confirm(
-        `Konfirmasi serah terima kunci dan armada fisik untuk Invoice #${rental.booking_code}? Status akan berubah menjadi AKTIF.`
-      )
-    ) {
+  const handleRequestCancel = async (e) => {
+    e.preventDefault();
+    if (cancelReason.trim().length < 10) {
+      setModalActionError("Jelaskan alasan pembatalan minimal 10 karakter.");
+      return;
+    }
+    if (isRefundWindowOpen) {
+      if (refundBankName.trim().length < 2) {
+        setModalActionError("Harap isi nama bank tujuan refund.");
+        return;
+      }
+      if (!/^[0-9\-\s]{6,30}$/.test(refundAccountNumber.trim())) {
+        setModalActionError("Nomor rekening bank harus terdiri dari 6-30 digit angka.");
+        return;
+      }
+      if (refundAccountHolder.trim().length < 3) {
+        setModalActionError("Harap isi nama pemilik rekening tujuan refund.");
+        return;
+      }
+    }
+    if (!acceptDpForfeiture) {
+      setModalActionError("Anda wajib mencentang persetujuan ketentuan pembatalan & DP.");
       return;
     }
 
-    setHandoverBusy(true);
-    setHandoverError(null);
+    setModalActionBusy(true);
+    setModalActionError(null);
     try {
-      await handoverRental(rental.id);
-      setHandoverSuccess("Serah terima armada berhasil dikonfirmasi! Status pesanan kini aktif.");
+      const payload = {
+        reason: cancelReason.trim(),
+        accept_dp_forfeiture: acceptDpForfeiture,
+      };
+      if (isRefundWindowOpen) {
+        payload.refund_bank_name = refundBankName.trim();
+        payload.refund_account_number = refundAccountNumber.trim();
+        payload.refund_account_holder = refundAccountHolder.trim();
+      }
+      const res = await requestRentalCancellation(id, payload);
+      setCancelRequestOpen(false);
+      setCancelReason("");
+      setRefundBankName("");
+      setRefundAccountNumber("");
+      setRefundAccountHolder("");
+      setAcceptDpForfeiture(false);
+      setHandoverSuccess(res.message || "Pengajuan pembatalan berhasil dikirim ke admin.");
       await fetchRental();
     } catch (err) {
-      setHandoverError(extractErrors(err).message);
+      setModalActionError(extractErrors(err).message);
     } finally {
-      setHandoverBusy(false);
+      setModalActionBusy(false);
+    }
+  };
+
+  const handleCompleteRefund = async (e) => {
+    e.preventDefault();
+    if (!refundProofFile) {
+      setModalActionError("Harap pilih file bukti transfer refund (JPG/PNG/PDF).");
+      return;
+    }
+
+    setModalActionBusy(true);
+    setModalActionError(null);
+    try {
+      const formData = new FormData();
+      formData.append("refund_proof", refundProofFile);
+      if (refundNote.trim()) {
+        formData.append("refund_note", refundNote.trim());
+      }
+      const res = await completeRentalRefund(rental.id, formData);
+      setRefundModalOpen(false);
+      setRefundProofFile(null);
+      setRefundNote("");
+      setHandoverSuccess(res.message || "Bukti transfer refund 50% DP berhasil disimpan.");
+      await fetchRental();
+    } catch (err) {
+      setModalActionError(extractErrors(err).message);
+    } finally {
+      setModalActionBusy(false);
+    }
+  };
+
+  const handleAdminCancelSubmit = async (e) => {
+    e.preventDefault();
+    if (!adminActionModal) return;
+
+    const { mode } = adminActionModal;
+    if ((mode === "reject" || mode === "force_cancel") && adminCancelNote.trim().length < 5) {
+      setModalActionError("Harap isi alasan/catatan minimal 5 karakter.");
+      return;
+    }
+
+    setModalActionBusy(true);
+    setModalActionError(null);
+    try {
+      let res;
+      if (mode === "force_cancel") {
+        res = await forceCancelRental(rental.id, adminCancelNote.trim());
+      } else {
+        res = await reviewRentalCancellation(rental.id, mode, adminCancelNote.trim());
+      }
+      setAdminActionModal(null);
+      setAdminCancelNote("");
+      setHandoverSuccess(res.message || "Status pembatalan transaksi berhasil diperbarui.");
+      await fetchRental();
+    } catch (err) {
+      setModalActionError(extractErrors(err).message);
+    } finally {
+      setModalActionBusy(false);
     }
   };
 
@@ -162,7 +274,28 @@ export default function RentalDetail() {
 
   const canPayDp =
     rental.status === "pending" && (!dpPayment || isDpRejected);
-  const canCancel = rental.status === "pending";
+  const canCancelDirect = rental.status === "pending" && user?.role !== "admin";
+  const canRequestCancel =
+    rental.status === "approved" &&
+    user?.role !== "admin" &&
+    rental.cancellation_status !== "requested";
+
+  const upcomingItems = (rental.items ?? [])
+    .map((it) => ({ item: it, startAt: parseAppDateTime(it.start_date) }))
+    .filter(({ startAt }) => startAt && startAt.getTime() > nowMs)
+    .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+  const isBeforeSchedule = upcomingItems.length > 0;
+  const hasPendingCancel = rental.cancellation_status === "requested";
+
+  const allStartDates = (rental.items ?? [])
+    .map((it) => parseAppDateTime(it.start_date))
+    .filter(Boolean)
+    .sort((a, b) => a.getTime() - b.getTime());
+  const earliestStartObj = allStartDates[0] || null;
+  const isRefundWindowOpen = Boolean(
+    earliestStartObj && nowMs <= earliestStartObj.getTime() - 24 * 3600000
+  );
+  const potentialRefundAmount = Math.round((Number(dpPayment?.amount ?? dpAmount) * 50) / 100);
 
   const openDpModal = () => {
     setModalType("dp");
@@ -288,9 +421,9 @@ export default function RentalDetail() {
           </div>
         </div>
 
-        {/* Stepper Progress Transaksi (Jika bukan dibatalkan) */}
+        {/* Stepper Progress Transaksi & Info Pembatalan */}
         {rental.status !== "cancelled" ? (
-          <div className="mt-6 pt-2">
+          <div className="mt-6 pt-2 space-y-4">
             <div className="grid grid-cols-4 gap-2 text-center text-xs">
               {steps.map((st, i) => (
                 <div key={i} className="flex flex-col items-center">
@@ -319,10 +452,89 @@ export default function RentalDetail() {
                 </div>
               ))}
             </div>
+
+            {rental.cancellation_status === "requested" && (
+              <div className="rounded-xl border border-amber-200 dark:border-amber-700/40 bg-amber-50 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <p className="font-bold">Pengajuan Pembatalan Sedang Ditinjau Admin</p>
+                <p>
+                  Alasan diajukan: &ldquo;{rental.cancellation_reason}&rdquo;.{" "}
+                  {rental.refund_eligible
+                    ? `Diajukan >= H-1 sehingga berhak atas Refund 50% DP (${rupiah(rental.dp_refund_amount)}) ke ${rental.refund_bank_name} ${rental.refund_account_number} a.n. ${rental.refund_account_holder} apabila disetujui.`
+                    : "Diajukan kurang dari 24 jam sebelum serah terima, sehingga DP hangus 100% apabila disetujui."}
+                </p>
+              </div>
+            )}
+
+            {rental.cancellation_status === "rejected" && (
+              <div className="rounded-xl border border-rose-200 dark:border-rose-800/40 bg-rose-50 dark:bg-rose-950/30 p-3.5 text-xs text-rose-800 dark:text-rose-200 space-y-1">
+                <p className="font-bold">Pengajuan Pembatalan Ditolak oleh Admin</p>
+                {rental.cancellation_admin_note && (
+                  <p>Alasan penolakan: &ldquo;{rental.cancellation_admin_note}&rdquo;. Jadwal sewa tetap berlaku.</p>
+                )}
+              </div>
+            )}
           </div>
         ) : (
-          <div className="mt-5 rounded-xl border border-rose-200 dark:border-rose-800/40 bg-rose-50 dark:bg-rose-950/40 p-4 text-xs text-rose-800 dark:text-rose-300">
-            Pesanan ini telah dibatalkan. Armada dan jadwal yang sempat dipesan telah dibebaskan kembali.
+          <div className="mt-5 rounded-xl border border-rose-200 dark:border-rose-800/40 bg-rose-50 dark:bg-rose-950/40 p-4 text-xs text-rose-800 dark:text-rose-300 space-y-2">
+            <p className="font-bold">
+              {rental.cancellation_status === "admin_cancelled"
+                ? "Transaksi Ini Dibatalkan Langsung oleh Admin (0% Refund)"
+                : rental.cancellation_status === "approved"
+                ? "Pengajuan Pembatalan Disetujui Admin"
+                : "Pesanan Ini Telah Dibatalkan"}
+            </p>
+            {rental.cancellation_reason && (
+              <p>Alasan Penyewa: &ldquo;{rental.cancellation_reason}&rdquo;</p>
+            )}
+            {rental.cancellation_admin_note && (
+              <p>Keterangan Admin: &ldquo;{rental.cancellation_admin_note}&rdquo;</p>
+            )}
+
+            {rental.dp_refund_status === "pending" && (
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/40 p-3 text-amber-900 dark:text-amber-200 space-y-1">
+                <p className="font-bold">
+                  Menunggu Transfer Refund 50% DP: {rupiah(rental.dp_refund_amount)}
+                </p>
+                <p>
+                  Rekening tujuan: <strong>{rental.refund_bank_name}</strong> &bull;{" "}
+                  <span className="font-mono font-bold">{rental.refund_account_number}</span> a.n.{" "}
+                  <strong>{rental.refund_account_holder}</strong>
+                </p>
+              </div>
+            )}
+
+            {rental.dp_refund_status === "refunded" && (
+              <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/40 p-3 text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold">
+                    Refund 50% DP Sebesar {rupiah(rental.dp_refund_amount)} Telah Ditransfer
+                  </p>
+                  <p className="text-[11px]">
+                    Tujuan: {rental.refund_bank_name} {rental.refund_account_number} a.n. {rental.refund_account_holder} &bull; {formatDateTime(rental.dp_refunded_at)}
+                  </p>
+                  {rental.dp_refund_note && (
+                    <p className="text-[11px] italic mt-0.5">Catatan: {rental.dp_refund_note}</p>
+                  )}
+                </div>
+                {rental.dp_refund_proof && (
+                  <a
+                    href={api.storageUrl(rental.dp_refund_proof)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
+                  >
+                    Lihat Bukti Refund
+                  </a>
+                )}
+              </div>
+            )}
+
+            {isDpVerified && rental.dp_refund_status === "forfeited" && (
+              <p className="font-bold text-rose-700 dark:text-rose-200">
+                Uang Muka (DP) sebesar {rupiah(dpPayment.amount)} dinyatakan hangus 100% (tidak dikembalikan).
+              </p>
+            )}
+            <p>Armada dan jadwal yang sempat dipesan telah dibebaskan kembali.</p>
           </div>
         )}
       </div>
@@ -359,7 +571,7 @@ export default function RentalDetail() {
                       <div className="mt-2 text-xs text-slate-600 dark:text-slate-300 space-y-1">
                         <p className="flex items-center gap-1.5">
                           <IconCalendar className="w-3.5 h-3.5 text-blue-500" />
-                          <span><strong>Periode:</strong> {item.start_date} s/d {item.end_date} ({item.total_days} hari)</span>
+                          <span><strong>Periode:</strong> {formatDateTime(item.start_date)} s/d {formatDateTime(item.end_date)} ({item.total_days} hari)</span>
                         </p>
                         {item.addons?.length > 0 && (
                           <p className="flex items-center gap-1.5">
@@ -414,7 +626,7 @@ export default function RentalDetail() {
                       <div className="space-y-0.5">
                         <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                           <IconFlag className="w-3.5 h-3.5 text-blue-500" />
-                          <span>Dikembalikan pada: {item.return_record.return_date}</span>
+                          <span>Dikembalikan pada: {formatDateTime(item.return_record.return_date)}</span>
                         </span>
                         {item.return_record.damage_notes && (
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">
@@ -426,7 +638,11 @@ export default function RentalDetail() {
                         {Number(item.return_record.fine_amount) > 0 ? (
                           <span className="px-2.5 py-1 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 font-bold text-xs inline-block">
                             Denda: {rupiah(item.return_record.fine_amount)}
-                            {item.return_record.late_days > 0 ? ` (Telat ${item.return_record.late_days} hari)` : ""}
+                            {item.return_record.late_days > 0
+                              ? ` (Telat ${item.return_record.late_days} hari)`
+                              : item.return_record.late_hours > 0
+                              ? ` (Telat ${item.return_record.late_hours} jam)`
+                              : ""}
                           </span>
                         ) : (
                           <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold text-xs inline-flex items-center gap-1">
@@ -590,6 +806,52 @@ export default function RentalDetail() {
 
         {/* Kolom Kanan: Ringkasan Tagihan & Aksi */}
         <div className="space-y-6">
+          {/* PANEL KHUSUS ADMIN: TINJAU PENGAJUAN PEMBATALAN */}
+          {user?.role === "admin" && rental.status === "approved" && hasPendingCancel && (
+            <div className="rounded-2xl border-2 border-amber-400/60 bg-amber-50/80 dark:bg-amber-950/30 p-5 shadow-sm space-y-3">
+              <div className="flex items-center gap-2">
+                <IconAlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                    Ajuan Pembatalan Penyewa
+                  </h3>
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300 font-semibold">
+                    DP tidak dikembalikan bila disetujui
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-slate-800/70 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800/40">
+                &ldquo;{rental.cancellation_reason}&rdquo;
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminCancelNote(
+                      "Pengajuan pembatalan disetujui admin. DP tidak dikembalikan sesuai ketentuan."
+                    );
+                    setModalActionError(null);
+                    setAdminActionModal({ mode: "approve" });
+                  }}
+                  className="rounded-xl bg-rose-600 hover:bg-rose-700 py-2 px-3 text-xs font-bold text-white transition"
+                >
+                  Setujui Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminCancelNote("");
+                    setModalActionError(null);
+                    setAdminActionModal({ mode: "reject" });
+                  }}
+                  className="rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 py-2 px-3 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 transition"
+                >
+                  Tolak Ajuan
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* PANEL KHUSUS ADMIN: SERAH TERIMA ARMADA (HANDOVER) */}
           {user?.role === "admin" && rental.status === "approved" && (
             <div className="rounded-2xl border-2 border-blue-500/50 bg-blue-50/80 dark:bg-blue-900/20 p-5 shadow-sm space-y-3">
@@ -600,39 +862,75 @@ export default function RentalDetail() {
                     Aksi Admin: Serah Terima Armada
                   </h3>
                   <p className="text-[11px] text-blue-700 dark:text-blue-300 font-semibold">
-                    DP Telah Diverifikasi & Unit Siap Diserahkan
+                    {isBeforeSchedule
+                      ? `Dibuka mulai ${formatDateTime(upcomingItems[0].item.start_date)}`
+                      : "DP Telah Diverifikasi & Unit Siap Diserahkan"}
                   </p>
                 </div>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Pastikan KTP/SIM penyewa telah diverifikasi dan kondisi fisik awal kendaraan telah dicek bersama pelanggan.
+                {isBeforeSchedule
+                  ? "Serah terima kunci belum dapat dilakukan karena belum memasuki waktu mulai sewa."
+                  : "Pastikan KTP/SIM penyewa telah diverifikasi dan kondisi fisik awal kendaraan telah dicek bersama pelanggan."}
               </p>
-              {handoverError && (
-                <p className="text-xs text-rose-600 dark:text-rose-400 font-bold bg-rose-50 dark:bg-rose-950/30 p-2 rounded-lg border border-rose-200 dark:border-rose-800/40 flex items-center gap-1.5">
-                  <IconAlertTriangle className="w-4 h-4 shrink-0 inline" />
-                  <span>{handoverError}</span>
-                </p>
-              )}
               <button
                 type="button"
-                disabled={handoverBusy}
-                onClick={handleDirectHandover}
-                className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 py-3 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition flex items-center justify-center gap-2 disabled:opacity-60"
+                disabled={isBeforeSchedule || hasPendingCancel}
+                onClick={() => setShowHandoverModal(true)}
+                className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 py-3 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {handoverBusy ? (
-                  <>
-                    <IconClock className="w-3.5 h-3.5 animate-spin inline" />
-                    <span>Memproses Handover...</span>
-                  </>
-                ) : (
-                  <>
-                    <IconKeyRound className="w-4 h-4" />
-                    <span>Konfirmasi Serah Terima Unit</span>
-                  </>
-                )}
+                <IconKeyRound className="w-4 h-4" />
+                <span>Formulir Serah Kunci (Check-In)</span>
               </button>
             </div>
           )}
+
+          {user?.role === "admin" && ["pending", "approved"].includes(rental.status) && (
+            <button
+              type="button"
+              onClick={() => {
+                setAdminCancelNote("");
+                setModalActionError(null);
+                setAdminActionModal({ mode: "force_cancel" });
+              }}
+              className="w-full rounded-xl border border-rose-300 dark:border-rose-700/50 bg-white dark:bg-[#1E293B] py-2.5 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+            >
+              Batalkan Transaksi Secara Langsung (Admin)
+            </button>
+          )}
+
+          {user?.role === "admin" &&
+            rental.status === "cancelled" &&
+            rental.dp_refund_status === "pending" && (
+              <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 space-y-3">
+                <div>
+                  <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                    Aksi Admin: Transfer Refund 50% DP
+                  </h3>
+                  <p className="text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold">
+                    Nominal wajib ditransfer: {rupiah(rental.dp_refund_amount)}
+                  </p>
+                </div>
+                <p className="text-xs text-slate-700 dark:text-slate-200 bg-white/80 dark:bg-slate-800/70 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/40">
+                  <strong>{rental.refund_bank_name}</strong> &bull;{" "}
+                  <span className="font-mono font-bold">{rental.refund_account_number}</span>
+                  <br />
+                  a.n. <strong>{rental.refund_account_holder}</strong>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefundProofFile(null);
+                    setRefundNote("");
+                    setModalActionError(null);
+                    setRefundModalOpen(true);
+                  }}
+                  className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 text-xs font-bold text-white shadow-sm transition"
+                >
+                  Upload Bukti Transfer Refund
+                </button>
+              </div>
+            )}
 
           {user?.role === "admin" && rental.status === "active" && (
             <div className="rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/80 dark:bg-blue-900/20 p-4 text-center space-y-1">
@@ -727,7 +1025,7 @@ export default function RentalDetail() {
                 </div>
               )}
 
-              {canCancel && (
+              {canCancelDirect && (
                 <button
                   type="button"
                   onClick={handleCancel}
@@ -735,6 +1033,24 @@ export default function RentalDetail() {
                   className="w-full rounded-xl border border-rose-300 dark:border-rose-600/40 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition disabled:opacity-50"
                 >
                   {cancelBusy ? "Membatalkan..." : "Batalkan Pesanan Sewa"}
+                </button>
+              )}
+
+              {canRequestCancel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalActionError(null);
+                    setCancelReason("");
+                    setAcceptDpForfeiture(false);
+                    setRefundBankName("");
+                    setRefundAccountNumber("");
+                    setRefundAccountHolder("");
+                    setCancelRequestOpen(true);
+                  }}
+                  className="w-full rounded-xl border border-rose-300 dark:border-rose-600/40 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                >
+                  Ajukan Pembatalan Booking
                 </button>
               )}
             </div>
@@ -753,6 +1069,274 @@ export default function RentalDetail() {
           </div>
         </div>
       </div>
+
+      {/* Modal Handover Admin (dengan checklist & validasi waktu) */}
+      {showHandoverModal && (
+        <HandoverModal
+          rental={rental}
+          onClose={() => setShowHandoverModal(false)}
+          onSuccess={() => {
+            setHandoverSuccess("Serah terima armada berhasil dikonfirmasi! Status pesanan kini aktif.");
+            fetchRental();
+          }}
+        />
+      )}
+
+      {/* Modal Pengajuan Pembatalan oleh Customer */}
+      {cancelRequestOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-2xl space-y-4 text-[#1E293B] dark:text-[#F1F5F9]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold">Ajukan Pembatalan Booking</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Invoice #{rental.booking_code}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelRequestOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <IconX className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isRefundWindowOpen ? (
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 p-3.5 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
+                <p className="font-bold">Ketentuan Pembatalan (&ge; H-1 Serah Terima):</p>
+                <p>
+                  Pengajuan masih dalam batas maksimal H-1 (24 jam sebelum serah terima). Jika admin menyetujui alasan Anda,{" "}
+                  <strong>50% DP sebesar {rupiah(potentialRefundAmount)} akan direfund ke rekening bank Anda</strong>.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/40 p-3.5 text-xs text-rose-800 dark:text-rose-200 space-y-1">
+                <p className="font-bold">Ketentuan Pembatalan (&lt; 24 Jam Sebelum Serah Terima):</p>
+                <p>
+                  Pengajuan dilakukan kurang dari 24 jam sebelum serah terima. Apabila pengajuan ini disetujui oleh admin,{" "}
+                  <strong>seluruh DP sebesar {rupiah(dpPayment?.amount ?? dpAmount)} akan hangus 100%</strong> (tidak ada pengembalian dana).
+                </p>
+              </div>
+            )}
+
+            <form onSubmit={handleRequestCancel} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold mb-1">
+                  Alasan Pembatalan <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Jelaskan alasan pembatalan (minimal 10 karakter)..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 p-3 outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {isRefundWindowOpen && (
+                <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800/60 p-3.5 space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Rekening Tujuan Refund 50% DP <span className="text-rose-500">*</span>
+                  </p>
+                  <div>
+                    <label className="block font-semibold mb-1 text-[11px]">
+                      Nama Bank <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required={isRefundWindowOpen}
+                      value={refundBankName}
+                      onChange={(e) => setRefundBankName(e.target.value)}
+                      placeholder="Contoh: BCA, Mandiri, BRI, BNI"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold mb-1 text-[11px]">
+                        Nomor Rekening <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required={isRefundWindowOpen}
+                        value={refundAccountNumber}
+                        onChange={(e) => setRefundAccountNumber(e.target.value)}
+                        placeholder="Contoh: 1234567890"
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold mb-1 text-[11px]">
+                        Nama Pemilik Rekening <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required={isRefundWindowOpen}
+                        value={refundAccountHolder}
+                        onChange={(e) => setRefundAccountHolder(e.target.value)}
+                        placeholder="Sesuai buku tabungan"
+                        className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={acceptDpForfeiture}
+                  onChange={(e) => setAcceptDpForfeiture(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded text-rose-600 focus:ring-rose-500"
+                />
+                <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {isRefundWindowOpen
+                    ? "Saya menyetujui ketentuan bahwa pengajuan pembatalan ini akan ditinjau admin dan jika disetujui, refund yang diberikan maksimal sebesar 50% dari DP ke rekening di atas."
+                    : "Saya memahami dan menyetujui bahwa pembatalan kurang dari 24 jam sebelum serah terima menyebabkan DP hangus 100% apabila disetujui oleh admin."}
+                </span>
+              </label>
+
+              {modalActionError && (
+                <p className="text-rose-600 dark:text-rose-400 font-semibold">{modalActionError}</p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCancelRequestOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 font-semibold"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={modalActionBusy}
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition disabled:opacity-50"
+                >
+                  {modalActionBusy ? "Mengirim..." : "Kirim Pengajuan Batal"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tinjau Pembatalan / Pembatalan Paksa oleh Admin */}
+      {adminActionModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-2xl space-y-4 text-[#1E293B] dark:text-[#F1F5F9]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold">
+                  {adminActionModal.mode === "approve"
+                    ? "Setujui Pembatalan Booking"
+                    : adminActionModal.mode === "reject"
+                    ? "Tolak Ajuan Pembatalan"
+                    : "Batalkan Transaksi Secara Langsung"}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Invoice #{rental.booking_code}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminActionModal(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <IconX className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAdminCancelSubmit} className="space-y-4 text-xs">
+              {adminActionModal.mode === "approve" && (
+                <div
+                  className={`rounded-xl border p-3 ${
+                    rental.refund_eligible
+                      ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-200"
+                      : "bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/40 text-rose-800 dark:text-rose-200"
+                  }`}
+                >
+                  {rental.refund_eligible ? (
+                    <div className="space-y-1">
+                      <p className="font-bold">
+                        Eligible Refund 50% DP: {rupiah(rental.dp_refund_amount ?? potentialRefundAmount)}
+                      </p>
+                      <p>
+                        Setelah disetujui, status refund akan masuk antrean <strong>Transfer Refund</strong>. Tujuan:{" "}
+                        <strong>{rental.refund_bank_name}</strong> ·{" "}
+                        <span className="font-mono">{rental.refund_account_number}</span> a.n.{" "}
+                        <strong>{rental.refund_account_holder}</strong>.
+                      </p>
+                    </div>
+                  ) : (
+                    <p>
+                      Pengajuan dilakukan <strong>&lt; 24 jam</strong> sebelum serah terima. Jika disetujui,{" "}
+                      <strong>DP hangus 100%</strong> (tidak ada kewajiban refund).
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold mb-1">
+                  {adminActionModal.mode === "approve"
+                    ? "Catatan Persetujuan (Opsional)"
+                    : "Alasan / Catatan Admin *"}
+                </label>
+                <textarea
+                  rows={3}
+                  required={adminActionModal.mode !== "approve"}
+                  value={adminCancelNote}
+                  onChange={(e) => setAdminCancelNote(e.target.value)}
+                  placeholder={
+                    adminActionModal.mode === "force_cancel"
+                      ? "Contoh: Transaksi tidak sah / bukti pembayaran tidak valid..."
+                      : adminActionModal.mode === "reject"
+                      ? "Contoh: Alasan kurang kuat dan jadwal tetap berjalan..."
+                      : "Catatan persetujuan..."
+                  }
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 p-3 outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {modalActionError && (
+                <p className="text-rose-600 dark:text-rose-400 font-semibold">{modalActionError}</p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAdminActionModal(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={modalActionBusy}
+                  className={`px-4 py-2 rounded-lg text-white font-bold transition disabled:opacity-50 ${
+                    adminActionModal.mode === "reject"
+                      ? "bg-amber-600 hover:bg-amber-700"
+                      : "bg-rose-600 hover:bg-rose-700"
+                  }`}
+                >
+                  {modalActionBusy ? "Memproses..." : "Konfirmasi"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal Upload Pembayaran */}
       <PaymentModal
@@ -783,6 +1367,91 @@ export default function RentalDetail() {
             fetchRental();
           }}
         />
+      )}
+
+      {/* Modal Upload Bukti Transfer Refund 50% DP Khusus Admin */}
+      {refundModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E293B] p-6 shadow-2xl space-y-4 text-[#1E293B] dark:text-[#F1F5F9]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold">Upload Bukti Transfer Refund 50% DP</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Invoice #{rental.booking_code}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRefundModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <IconX className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 p-3.5 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
+              <p className="font-bold">
+                Nominal Transfer (50% DP): {rupiah(rental.dp_refund_amount || potentialRefundAmount)}
+              </p>
+              <p>
+                Rekening Tujuan: <strong>{rental.refund_bank_name}</strong> ·{" "}
+                <span className="font-mono font-bold">{rental.refund_account_number}</span> a.n.{" "}
+                <strong>{rental.refund_account_holder}</strong>
+              </p>
+            </div>
+
+            <form onSubmit={handleCompleteRefund} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold mb-1">
+                  Bukti Transfer Bank (JPG / PNG / PDF, maks 2 MB) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  required
+                  onChange={(e) => setRefundProofFile(e.target.files?.[0] ?? null)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 p-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-emerald-700"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">Catatan Refund (Opsional)</label>
+                <textarea
+                  rows={2}
+                  value={refundNote}
+                  onChange={(e) => setRefundNote(e.target.value)}
+                  placeholder="Contoh: Transfer via BCA m-banking pukul 14:30 WITA..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800 p-3 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              {modalActionError && (
+                <p className="text-rose-600 dark:text-rose-400 font-semibold">{modalActionError}</p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRefundModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={modalActionBusy}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition disabled:opacity-50"
+                >
+                  {modalActionBusy ? "Mengunggah..." : "Konfirmasi Refund Selesai"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Modal Ulasan Armada */}

@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
+import AdminCancellationModal from "../components/AdminCancellationModal";
 import { useAuth } from "../context/useAuth";
 import {
   IconKeyRound,
   IconCar,
   IconClock,
-  IconCheckCircle,
   IconFileText,
   IconCheck,
   IconX,
@@ -16,19 +16,19 @@ import {
   IconRotateCcw,
   IconShield,
 } from "../components/AdminIcons";
-import { extractErrors } from "../services/api";
+import api, { extractErrors } from "../services/api";
 import { getAdminRentals } from "../services/rentalService";
 import HandoverChecklistSummary from "../components/HandoverChecklistSummary";
 import HandoverModal from "../components/HandoverModal";
 import ReturnModal from "../components/ReturnModal";
-import { rupiah } from "../utils/format";
+import { formatDateTime, parseAppDateTime, rupiah } from "../utils/format";
 
 export default function AdminRentals() {
   const { user, loading: authLoading } = useAuth();
   const [rentals, setRentals] = useState([]);
   const [meta, setMeta] = useState(null);
   const [page, setPage] = useState(1);
-  const [statusTab, setStatusTab] = useState("approved"); // 'today' | 'approved' | 'active' | 'late' | ''
+  const [statusTab, setStatusTab] = useState("approved"); // 'approved' | 'active' | 'late' | ''
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -42,6 +42,9 @@ export default function AdminRentals() {
   // Modal Return Unit
   const [returnTargetItem, setReturnTargetItem] = useState(null);
 
+  // Modal Pembatalan Paksa Admin ('force_cancel')
+  const [forceCancelTarget, setForceCancelTarget] = useState(null);
+
   // Debounce search
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -53,10 +56,12 @@ export default function AdminRentals() {
 
   const fetchRentals = useCallback(
     async (isSilent = false) => {
-      // Map UI tab to backend status
       let apiStatus = statusTab;
-      if (statusTab === "today" || statusTab === "late") {
-        apiStatus = "approved"; // filter locally or via backend
+      let excludeCancellationRequested = false;
+
+      if (statusTab === "approved" || statusTab === "today" || statusTab === "late") {
+        apiStatus = "approved";
+        excludeCancellationRequested = true;
       }
 
       if (!isSilent) {
@@ -67,7 +72,15 @@ export default function AdminRentals() {
 
       try {
         setError(null);
-        const data = await getAdminRentals(apiStatus, page, debouncedSearch);
+        const data = await getAdminRentals(
+          apiStatus,
+          page,
+          debouncedSearch,
+          null,
+          "",
+          "",
+          excludeCancellationRequested
+        );
         setRentals(data.data ?? []);
         setMeta(data);
       } catch (err) {
@@ -163,7 +176,7 @@ export default function AdminRentals() {
         tabs={[
           {
             id: "approved",
-            label: "Jadwal Hari Ini (Siap Ambil)",
+            label: "Siap Serah Terima",
             icon: <IconKeyRound className="w-4 h-4 text-amber-500" />,
             badge: statusTab === "approved" ? meta?.total : undefined,
           },
@@ -229,7 +242,7 @@ export default function AdminRentals() {
           Status Alur:{" "}
           <span className="text-blue-600 dark:text-blue-400 font-extrabold uppercase">
             {statusTab === "approved"
-              ? "Jadwal Hari Ini"
+              ? "Siap Serah Terima"
               : statusTab === "active"
               ? "Selesai Diserahkan"
               : statusTab === "late"
@@ -289,6 +302,13 @@ export default function AdminRentals() {
               .reduce((sum, p) => sum + Number(p.amount), 0);
             const remaining = Math.max(0, grandTotal - verifiedPaid);
             const isReadyForHandover = rental.status === "approved";
+            const upcomingItems = (rental.items ?? [])
+              .map((it) => ({ item: it, startAt: parseAppDateTime(it.start_date) }))
+              .filter(({ startAt }) => startAt && startAt.getTime() > Date.now())
+              .sort((a, b) => b.startAt.getTime() - a.startAt.getTime());
+            const isBeforeSchedule = isReadyForHandover && upcomingItems.length > 0;
+            const hasPendingCancel = rental.cancellation_status === "requested";
+            const canAdminForceCancel = ["pending", "approved"].includes(rental.status);
 
             return (
               <div
@@ -361,7 +381,7 @@ export default function AdminRentals() {
                             </p>
                             <p className="inline-flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-semibold mt-0.5">
                               <IconClock className="w-3 h-3" />
-                              <span>{item.start_date} s/d {item.end_date}</span>
+                              <span>{formatDateTime(item.start_date)} s/d {formatDateTime(item.end_date)}</span>
                             </p>
                           </div>
                         </div>
@@ -410,13 +430,100 @@ export default function AdminRentals() {
                   </div>
                 </div>
 
+                {/* Banner Status Pembatalan (Khusus di Semua Transaksi - diarahkan ke menu Pembatalan & Refund) */}
+                {hasPendingCancel && (
+                  <div className="rounded-xl border border-amber-200 dark:border-amber-700/40 bg-amber-50/80 dark:bg-amber-950/30 p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                        <IconAlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                        <span>
+                          {rental.refund_eligible
+                            ? `Ajuan Batal (>= H-1 · Berhak Refund 50% DP ${rupiah(rental.dp_refund_amount)})`
+                            : "Ajuan Batal (< 24 Jam · DP Hangus 100%)"}
+                        </span>
+                      </span>
+                      <p className="text-amber-800 dark:text-amber-300 text-[11px]">
+                        Serah terima dikunci sementara karena pesanan sedang menunggu persetujuan pembatalan.
+                      </p>
+                    </div>
+                    <Link
+                      to="/admin/cancellations?tab=requested"
+                      className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 transition"
+                    >
+                      Tinjau di Pembatalan &rarr;
+                    </Link>
+                  </div>
+                )}
+
+                {rental.status === "cancelled" && (
+                  <div className="rounded-xl border border-rose-200 dark:border-rose-800/40 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 text-xs text-rose-800 dark:text-rose-200 space-y-2">
+                    <div className="space-y-1">
+                      {rental.cancellation_reason && (
+                        <p><strong>Alasan Penyewa:</strong> {rental.cancellation_reason}</p>
+                      )}
+                      {rental.cancellation_admin_note && (
+                        <p><strong>Catatan / Alasan Admin:</strong> {rental.cancellation_admin_note}</p>
+                      )}
+                    </div>
+
+                    {rental.dp_refund_status === "pending" && (
+                      <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/40 p-3 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="font-bold">
+                          Menunggu Transfer Refund 50% DP: {rupiah(rental.dp_refund_amount)}
+                        </p>
+                        <Link
+                          to="/admin/cancellations?tab=pending_refund"
+                          className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shrink-0 transition"
+                        >
+                          Selesaikan di Pembatalan &rarr;
+                        </Link>
+                      </div>
+                    )}
+
+                    {rental.dp_refund_status === "refunded" && (
+                      <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/40 p-3 text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <strong>Refund 50% DP Selesai ({rupiah(rental.dp_refund_amount)}):</strong>{" "}
+                          {rental.refund_bank_name} {rental.refund_account_number} &bull;{" "}
+                          {formatDateTime(rental.dp_refunded_at)}
+                        </span>
+                        {rental.dp_refund_proof && (
+                          <a
+                            href={api.storageUrl(rental.dp_refund_proof)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2.5 py-1 rounded bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] hover:underline"
+                          >
+                            Lihat Bukti Refund
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {rental.dp_refund_status === "forfeited" && (
+                      <p className="font-bold text-rose-700 dark:text-rose-300">
+                        Status DP: Hangus 100% (Tidak ada pengembalian DP).
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* Baris Bawah: Tombol Aksi Serah Terima Kunci */}
-                <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    Alur operasional: Verifikasi identitas asli & checklist fisik sebelum serah kunci.
+                <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 space-y-0.5">
+                    {isBeforeSchedule ? (
+                      <span className="text-amber-700 dark:text-amber-400 font-semibold block">
+                        Serah terima baru dibuka pada jadwal mulai sewa:{" "}
+                        {formatDateTime(upcomingItems[0].item.start_date)}
+                      </span>
+                    ) : (
+                      <span>
+                        Alur operasional: Verifikasi identitas asli &amp; checklist fisik sebelum serah kunci.
+                      </span>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to={`/rentals/${rental.id}`}
                       className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
@@ -424,12 +531,30 @@ export default function AdminRentals() {
                       Detail Booking
                     </Link>
 
+                    {canAdminForceCancel && (
+                      <button
+                        type="button"
+                        onClick={() => setForceCancelTarget(rental)}
+                        className="px-3.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700/50 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition"
+                      >
+                        Batalkan Transaksi
+                      </button>
+                    )}
+
                     {/* Tombol Utama: Formulir Serah Kunci */}
                     {isReadyForHandover && (
                       <button
                         type="button"
+                        disabled={isBeforeSchedule || hasPendingCancel}
                         onClick={() => setHandoverTarget(rental)}
-                        className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition flex items-center gap-2"
+                        title={
+                          isBeforeSchedule
+                            ? `Serah terima baru dapat dilakukan saat masuk jadwal (${formatDateTime(upcomingItems[0].item.start_date)})`
+                            : hasPendingCancel
+                            ? "Tinjau pengajuan pembatalan penyewa terlebih dahulu"
+                            : "Buka Formulir Serah Kunci"
+                        }
+                        className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white shadow-md shadow-blue-500/25 transition flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <IconKeyRound className="w-4 h-4" />
                         <span>Formulir Serah Kunci</span>
@@ -443,13 +568,27 @@ export default function AdminRentals() {
         </div>
       )}
 
+      {/* Modal Pembatalan Paksa Admin */}
+      {forceCancelTarget && (
+        <AdminCancellationModal
+          key={`force_cancel-${forceCancelTarget.id}`}
+          mode="force_cancel"
+          rental={forceCancelTarget}
+          onClose={() => setForceCancelTarget(null)}
+          onSuccess={(res) => {
+            setActionSuccess(res.message || "Transaksi berhasil dibatalkan oleh admin.");
+            fetchRentals(true);
+          }}
+        />
+      )}
+
       {/* Modal Handover (Formulir Serah Kunci) */}
       {handoverTarget && (
         <HandoverModal
           key={handoverTarget.id}
           rental={handoverTarget}
           onClose={() => setHandoverTarget(null)}
-          onSuccess={(res) => {
+          onSuccess={() => {
             setActionSuccess(
               `Armada pesanan #${handoverTarget.booking_code} berhasil diserahterimakan! Status unit kini "Disewa".`
             );

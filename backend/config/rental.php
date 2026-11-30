@@ -8,6 +8,21 @@ return [
     'dp_percent' => 30,
 
     /*
+    | Aturan operasional berbasis datetime (WITA / Asia/Makassar):
+    | - Jam buka & tutup pemesanan/pengembalian customer: 07:00 - 21:00
+    | - Pemesanan hari yang sama minimal 2 jam sebelum pengambilan
+    | - Toleransi keterlambatan pengembalian: 15 menit (lewat dibulatkan ke jam)
+    | - Buffer jeda antar booking & masa konfirmasi pasca-kembali: 24 jam
+    */
+    'operating_start_hour' => 7,
+    'operating_end_hour' => 21,
+    'min_same_day_lead_hours' => 2,
+    'grace_period_minutes' => 15,
+    'buffer_hours' => 24,
+    'cancellation_refund_percent' => 50,
+    'cancellation_refund_min_hours' => 24,
+
+    /*
     | Daftar add-on. Client hanya mengirim KODE-nya (mis. "driver"),
     | harga selalu dihitung server supaya tidak bisa dimanipulasi dari frontend.
     | Biaya add-on = price_per_day x jumlah hari sewa.

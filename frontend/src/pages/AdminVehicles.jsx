@@ -4,6 +4,7 @@ import { useAuth } from "../context/useAuth";
 import { extractErrors } from "../services/api";
 import AdminHeader from "../components/AdminHeader";
 import {
+  confirmVehicleInspection,
   createVehicle,
   deleteVehicle,
   getAdminVehicles,
@@ -41,7 +42,7 @@ import {
   updateCategory,
   deleteCategory,
 } from "../services/categoryService";
-import { rupiah } from "../utils/format";
+import { formatRemainingHours, rupiah } from "../utils/format";
 
 // Rekomendasi URL gambar berkualitas dari Unsplash
 const SUGGESTED_IMAGES = [
@@ -131,6 +132,7 @@ export default function AdminVehicles({ initialTab = "overview" }) {
   const [deletingVehicle, setDeletingVehicle] = useState(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [confirmingVehicleId, setConfirmingVehicleId] = useState(null);
 
   // ---------------------------------------------------------------------------
   // STATE 3: KATEGORI KENDARAAN
@@ -436,6 +438,20 @@ export default function AdminVehicles({ initialTab = "overview" }) {
     }
   };
 
+  const handleConfirmInspection = async (vehicle, decision) => {
+    setConfirmingVehicleId(vehicle.id);
+    setGeneralError(null);
+    try {
+      const res = await confirmVehicleInspection(vehicle.id, decision);
+      setActionSuccess(res.message || `Status "${vehicle.name}" berhasil diperbarui.`);
+      await Promise.all([fetchVehiclesList(), fetchSummary()]);
+    } catch (err) {
+      setGeneralError(extractErrors(err).message);
+    } finally {
+      setConfirmingVehicleId(null);
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // MODAL HANDLERS KATEGORI
   // ---------------------------------------------------------------------------
@@ -528,7 +544,7 @@ export default function AdminVehicles({ initialTab = "overview" }) {
   }
 
   // Render Status Badge
-  const renderStatus = (status) => {
+  const renderStatus = (status, readyAt = null) => {
     switch (status) {
       case "available":
         return (
@@ -544,6 +560,22 @@ export default function AdminVehicles({ initialTab = "overview" }) {
             Disewa
           </span>
         );
+      case "inspection": {
+        const remaining = formatRemainingHours(readyAt);
+        return (
+          <div className="space-y-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40">
+              <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse" />
+              Menunggu Konfirmasi
+            </span>
+            {remaining && (
+              <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                Auto aktif: {remaining}
+              </span>
+            )}
+          </div>
+        );
+      }
       case "maintenance":
         return (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/40">
@@ -1206,6 +1238,7 @@ export default function AdminVehicles({ initialTab = "overview" }) {
                 <option value="">Semua Status</option>
                 <option value="available">Tersedia</option>
                 <option value="rented">Disewa</option>
+                <option value="inspection">Menunggu Konfirmasi</option>
                 <option value="maintenance">Servis</option>
               </select>
 
@@ -1363,11 +1396,33 @@ export default function AdminVehicles({ initialTab = "overview" }) {
                         </td>
 
                         {/* Status Pill */}
-                        <td className="px-5 py-3.5">{renderStatus(v.status)}</td>
+                        <td className="px-5 py-3.5">{renderStatus(v.status, v.ready_at)}</td>
 
                         {/* Aksi */}
                         <td className="px-5 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                            {v.status === "inspection" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={confirmingVehicleId === v.id}
+                                  onClick={() => handleConfirmInspection(v, "available")}
+                                  title="Konfirmasi Siap Disewa Sekarang"
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition disabled:opacity-50"
+                                >
+                                  Siap Sewa
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={confirmingVehicleId === v.id}
+                                  onClick={() => handleConfirmInspection(v, "maintenance")}
+                                  title="Tandai Perlu Perbaikan"
+                                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition disabled:opacity-50"
+                                >
+                                  Perbaikan
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => openEditModal(v)}
@@ -1579,6 +1634,7 @@ export default function AdminVehicles({ initialTab = "overview" }) {
                   >
                     <option value="available">Tersedia (Ready di Pool)</option>
                     <option value="rented">Disewa (Di Pelanggan)</option>
+                    <option value="inspection">Menunggu Konfirmasi (Pasca-Kembali)</option>
                     <option value="maintenance">Perawatan / Servis</option>
                   </select>
                 </div>

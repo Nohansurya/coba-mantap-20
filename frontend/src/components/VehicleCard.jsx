@@ -5,6 +5,7 @@ import { IconCar, IconStar, IconArrowRight } from "./Icons";
 export default function VehicleCard({ vehicle }) {
   const isMaintenance = vehicle.status === "maintenance";
   const isRented = vehicle.status === "rented";
+  const isInspection = vehicle.status === "inspection";
 
   const statusBadge = () => {
     if (isMaintenance) {
@@ -20,6 +21,14 @@ export default function VehicleCard({ vehicle }) {
         <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/60 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/40">
           <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
           Sedang Disewa
+        </span>
+      );
+    }
+    if (isInspection) {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/40">
+          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+          Persiapan / Inspeksi
         </span>
       );
     }

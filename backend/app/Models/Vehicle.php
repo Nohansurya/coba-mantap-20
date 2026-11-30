@@ -8,14 +8,33 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['category_id', 'name', 'license_plate', 'daily_rate', 'status', 'image_url'])]
+#[Fillable(['category_id', 'name', 'license_plate', 'daily_rate', 'status', 'ready_at', 'image_url'])]
 class Vehicle extends Model
 {
+    public const POST_RETURN_INSPECTION_HOURS = 24;
+
     protected function casts(): array
     {
         return [
             'daily_rate' => 'decimal:2',
+            'ready_at' => 'datetime:Y-m-d\TH:i:sP',
         ];
+    }
+
+    /**
+     * Aktifkan kembali secara otomatis unit berstatus 'inspection' yang sudah
+     * melewati batas konfirmasi 24 jam tanpa perubahan ke 'maintenance'.
+     */
+    public static function syncExpiredInspections(): int
+    {
+        return static::query()
+            ->where('status', 'inspection')
+            ->whereNotNull('ready_at')
+            ->where('ready_at', '<=', now())
+            ->update([
+                'status' => 'available',
+                'ready_at' => null,
+            ]);
     }
 
     /**
