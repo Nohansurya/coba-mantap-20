@@ -80,8 +80,17 @@ class RentalItemHandoverColumnsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $item->update(['handed_over_by' => $admin->id]);
 
+        // Soft delete menjaga jejak pencatat handover tanpa menghapus unit
         $admin->delete();
+        $freshAfterSoftDelete = $item->fresh();
+        $this->assertNotNull($freshAfterSoftDelete);
+        $this->assertSame($admin->id, $freshAfterSoftDelete->handed_over_by);
+        $this->assertSame($admin->id, $freshAfterSoftDelete->handedOverBy?->id);
 
-        $this->assertNull($item->fresh()->handed_over_by);
+        // Hard delete (forceDelete) memicu ON DELETE SET NULL tanpa menghapus unit
+        $admin->forceDelete();
+        $freshAfterForceDelete = $item->fresh();
+        $this->assertNotNull($freshAfterForceDelete);
+        $this->assertNull($freshAfterForceDelete->handed_over_by);
     }
 }

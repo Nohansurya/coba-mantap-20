@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\RentalItem;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -30,7 +31,7 @@ class StoreRentalRequest extends FormRequest
         return [
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:10'],
-            'items.*.vehicle_id' => ['required', 'integer', 'exists:vehicles,id'],
+            'items.*.vehicle_id' => ['required', 'integer', Rule::exists('vehicles', 'id')->whereNull('deleted_at')],
             'items.*.start_date' => ['required', 'string', 'regex:' . $datetimeRegex, 'date'],
             'items.*.end_date' => ['required', 'string', 'regex:' . $datetimeRegex, 'date'],
             'items.*.addons' => ['nullable', 'array'],
@@ -69,7 +70,20 @@ class StoreRentalRequest extends FormRequest
                 $openMinutes = ((int) config('rental.operating_start_hour', 7)) * 60;
                 $closeMinutes = ((int) config('rental.operating_end_hour', 21)) * 60;
                 $leadHours = (int) config('rental.min_same_day_lead_hours', 2);
-                $minStart = now($tz)->startOfMinute()->addHours($leadHours);
+                $maxDays = max(1, (int) config('rental.max_days', 30));
+                $maxAdvanceDays = max(1, (int) config('rental.max_advance_days', 365));
+                $maxPending = max(1, (int) config('rental.max_pending_per_user', 3));
+
+                $nowTz = now($tz)->startOfMinute();
+                $minStart = $nowTz->copy()->addHours($leadHours);
+                $maxAdvanceStart = $nowTz->copy()->addDays($maxAdvanceDays);
+
+                if ($this->user() && $this->user()->rentals()->where('status', 'pending')->count() >= $maxPending) {
+                    $validator->errors()->add(
+                        'items',
+                        "Anda memiliki maksimal {$maxPending} pesanan menunggu pembayaran DP. Selesaikan atau batalkan pesanan sebelumnya terlebih dahulu."
+                    );
+                }
 
                 foreach ($items as $i => $item) {
                     $startRaw = $item['start_date'] ?? null;
@@ -111,6 +125,11 @@ class StoreRentalRequest extends FormRequest
                                 "items.$i.start_date",
                                 "Waktu pengambilan minimal {$leadHours} jam dari sekarang."
                             );
+                        } elseif ($start->greaterThan($maxAdvanceStart)) {
+                            $validator->errors()->add(
+                                "items.$i.start_date",
+                                "Pemesanan hanya dapat dilakukan maksimal {$maxAdvanceDays} hari ke depan."
+                            );
                         }
                     }
 
@@ -128,6 +147,11 @@ class StoreRentalRequest extends FormRequest
                         $validator->errors()->add(
                             "items.$i.end_date",
                             'Waktu selesai sewa harus setelah waktu mulai sewa.'
+                        );
+                    } elseif ($start && $end && RentalItem::computeBillingDays($start, $end) > $maxDays) {
+                        $validator->errors()->add(
+                            "items.$i.end_date",
+                            "Durasi sewa maksimal {$maxDays} hari."
                         );
                     }
                 }

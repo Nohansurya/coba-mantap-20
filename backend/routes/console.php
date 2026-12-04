@@ -15,3 +15,4 @@ Artisan::command('vehicles:release-inspections', function () {
 })->purpose('Otomatis aktifkan kembali unit armada setelah melewati masa konfirmasi 24 jam');
 
 Schedule::command('vehicles:release-inspections')->everyMinute();
+Schedule::command('rentals:expire-unpaid')->everyMinute()->withoutOverlapping();

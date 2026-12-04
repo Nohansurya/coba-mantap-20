@@ -1,0 +1,56 @@
+FROM php:8.3-fpm-alpine
+
+# Install system dependencies, Nginx, dan ekstensi PHP produksi
+RUN apk add --no-cache \
+    nginx \
+    curl \
+    libpng-dev \
+    libxml2-dev \
+    icu-dev \
+    oniguruma-dev \
+    && docker-php-ext-install pdo pdo_mysql mbstring bcmath intl opcache \
+    && mkdir -p /run/nginx /var/log/nginx
+
+# Composer
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www/html
+
+# Install dependensi PHP produksi terlebih dahulu untuk memanfaatkan Docker layer cache
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --no-interaction --prefer-dist
+
+# Salin seluruh kode aplikasi ke dalam image (tanpa bind mount)
+COPY . .
+
+RUN rm -f bootstrap/cache/*.php \
+    && composer dump-autoload --optimize --no-dev \
+    && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/public bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R 775 storage bootstrap/cache
+
+# Konfigurasi Nginx, PHP-FPM (user www-data), batas upload, dan OPcache produksi
+COPY docker/nginx.conf /etc/nginx/http.d/default.conf
+COPY docker/php-fpm.prod.conf /usr/local/etc/php-fpm.d/zzz-perf.conf
+RUN { \
+        echo "upload_max_filesize = 10M"; \
+        echo "post_max_size = 12M"; \
+    } > /usr/local/etc/php/conf.d/zz-uploads.ini \
+    && { \
+        echo "opcache.enable=1"; \
+        echo "opcache.memory_consumption=256"; \
+        echo "opcache.interned_strings_buffer=32"; \
+        echo "opcache.max_accelerated_files=20000"; \
+        echo "opcache.validate_timestamps=0"; \
+    } > /usr/local/etc/php/conf.d/zz-opcache-prod.ini
+
+# Entrypoint produksi (konversi CRLF -> LF untuk kompatibilitas Windows)
+COPY docker-entrypoint.prod.sh /usr/local/bin/docker-entrypoint.prod.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.prod.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.prod.sh
+
+EXPOSE 8000
+
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.prod.sh"]
+
+CMD ["nginx", "-g", "daemon off;"]

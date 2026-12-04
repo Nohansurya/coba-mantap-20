@@ -11,6 +11,14 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        if (app()->environment('production')) {
+            $this->call([
+                AdminProductionSeeder::class,
+            ]);
+
+            return;
+        }
+
         $this->call([
             UserSeeder::class,
             CategorySeeder::class,

@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { IconCar, IconCheck } from "./Icons";
+import { SITE_CONFIG } from "../config/siteConfig";
+import BrandLogo from "./BrandLogo";
+import { IconCheck } from "./Icons";
 
 export default function Footer() {
   const { user } = useAuth();
@@ -12,12 +14,14 @@ export default function Footer() {
       <footer className="border-t border-slate-200 dark:border-white/10 bg-white dark:bg-[#1E293B] py-4 text-xs text-slate-500 dark:text-slate-400 transition-colors">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-blue-600 dark:text-blue-400 font-bold">RentalBali</span>
+            <span className="text-blue-600 dark:text-blue-400 font-bold">
+              {SITE_CONFIG.brandName}
+            </span>
             <span>&bull;</span>
             <span>Admin Control Center</span>
           </div>
           <p className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">
-            Sistem Manajemen Transaksi & Inventaris Armada Rental
+            Sistem Manajemen Transaksi &amp; Inventaris Armada {SITE_CONFIG.locationFull}
           </p>
         </div>
       </footer>
@@ -32,22 +36,23 @@ export default function Footer() {
           {/* Brand info */}
           <div className="space-y-4 md:col-span-1">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white shadow-md shadow-blue-500/20">
-                <IconCar className="w-5 h-5" />
-              </span>
+              <BrandLogo className="h-10 w-10" />
               <span className="text-xl font-bold tracking-tight text-[#1E293B] dark:text-[#F1F5F9]">
-                Rental<span className="text-blue-600 dark:text-blue-400">Bali</span>
+                {SITE_CONFIG.brandPrefix}
+                <span className="text-blue-600 dark:text-blue-400">
+                  {SITE_CONFIG.brandAccent}
+                </span>
               </span>
             </div>
             <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400 font-normal">
-              Platform rental kendaraan dan armada terpercaya di Bali. Sistem master-detail fleksibel, anti-overlap jadwal, dan pembayaran DP 30% transparan.
+              Platform rental kendaraan dan armada terpercaya di {SITE_CONFIG.locationFull}. Sistem master-detail fleksibel, anti-overlap jadwal, dan pembayaran DP 30% transparan.
             </p>
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-md w-fit border border-emerald-200 dark:border-emerald-800/40">
               <span className="relative flex h-2 w-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
-              Layanan Aktif 24/7 di Bali
+              Operasional {SITE_CONFIG.operatingHours} &bull; {SITE_CONFIG.location}
             </div>
           </div>
 
@@ -144,7 +149,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-12 border-t border-slate-100 dark:border-white/10 pt-6 text-center text-xs text-slate-400 dark:text-slate-500">
-          <p>&copy; {new Date().getFullYear()} RentalBali. Seluruh hak cipta dilindungi undang-undang.</p>
+          <p>&copy; {new Date().getFullYear()} {SITE_CONFIG.brandName}. Seluruh hak cipta dilindungi undang-undang.</p>
         </div>
       </div>
     </footer>

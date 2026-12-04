@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
-import { getAdminRentals } from "../services/rentalService";
+import { SITE_CONFIG } from "../config/siteConfig";
+import BrandLogo from "./BrandLogo";
 import {
   IconDashboard,
   IconCar,
-  IconFolder,
   IconCreditCard,
   IconKeyRound,
   IconRotateCcw,
@@ -13,31 +13,19 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconX,
-  IconExternalLink,
   IconLogout,
 } from "./AdminIcons";
 
-export default function AdminSidebar({ isOpen, onClose }) {
+export default function AdminSidebar({ isOpen, onClose, queues = {} }) {
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const [fleetExpanded, setFleetExpanded] = useState(true);
-  const [cancellationBadgeCount, setCancellationBadgeCount] = useState(0);
 
-  useEffect(() => {
-    if (user?.role !== "admin") return;
-    let active = true;
-    getAdminRentals("approved", 1, "", 1, "requested")
-      .then((res) => {
-        if (!active) return;
-        const total =
-          Number(res.cancellation_requested_count ?? 0) + Number(res.pending_refund_count ?? 0);
-        setCancellationBadgeCount(total);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [user?.role, location.pathname]);
+  const pendingPaymentsCount = Number(queues.pending_payments ?? 0);
+  const readyHandoverCount = Number(queues.ready_handover ?? 0);
+  const inspectionVehiclesCount = Number(queues.inspection_vehicles ?? 0);
+  const cancellationBadgeCount =
+    Number(queues.cancellation_requested ?? 0) + Number(queues.pending_refunds ?? 0);
 
   // Check active navigation routes
   const isDashboardActive =
@@ -88,15 +76,14 @@ export default function AdminSidebar({ isOpen, onClose }) {
               onClick={onClose}
               className="flex items-center gap-3 group"
             >
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white flex items-center justify-center shadow-md shadow-blue-500/25 group-hover:scale-105 transition-transform">
-                <IconKeyRound className="w-5 h-5 text-white" />
-              </div>
+              <BrandLogo className="w-10 h-10 group-hover:scale-105 transition-transform" />
               <div>
                 <span className="font-extrabold text-base tracking-tight text-[#1E293B] dark:text-[#F1F5F9] block leading-none">
-                  RentDrive <span className="text-blue-500">Admin</span>
+                  {SITE_CONFIG.brandPrefix}
+                  <span className="text-blue-500">{SITE_CONFIG.brandAccent}</span>
                 </span>
                 <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-wider uppercase mt-1 block">
-                  SaaS Fleet Portal
+                  Admin Control Center
                 </span>
               </div>
             </Link>
@@ -201,7 +188,7 @@ export default function AdminSidebar({ isOpen, onClose }) {
             {/* GROUP 3: OPERASIONAL & TRANSAKSI */}
             <div className="space-y-1">
               <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Operasional & Transaksi
+                Operasional &amp; Transaksi
               </div>
 
               {/* Verifikasi Pembayaran */}
@@ -219,15 +206,17 @@ export default function AdminSidebar({ isOpen, onClose }) {
                   <IconCreditCard className="w-4 h-4 shrink-0" />
                   <span>Verifikasi Pembayaran</span>
                 </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    isPaymentsActive
-                      ? "bg-white text-blue-600"
-                      : "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400"
-                  }`}
-                >
-                  7
-                </span>
+                {pendingPaymentsCount > 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      isPaymentsActive
+                        ? "bg-white text-blue-600"
+                        : "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400"
+                    }`}
+                  >
+                    {pendingPaymentsCount}
+                  </span>
+                )}
               </Link>
 
               {/* Serah Terima Unit */}
@@ -245,15 +234,17 @@ export default function AdminSidebar({ isOpen, onClose }) {
                   <IconKeyRound className="w-4 h-4 shrink-0" />
                   <span>Serah Terima Unit</span>
                 </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    isRentalsActive
-                      ? "bg-white text-blue-600"
-                      : "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400"
-                  }`}
-                >
-                  Siap
-                </span>
+                {readyHandoverCount > 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      isRentalsActive
+                        ? "bg-white text-blue-600"
+                        : "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400"
+                    }`}
+                  >
+                    {readyHandoverCount}
+                  </span>
+                )}
               </Link>
 
               {/* Pengembalian & Denda */}
@@ -269,8 +260,19 @@ export default function AdminSidebar({ isOpen, onClose }) {
               >
                 <div className="flex items-center gap-3">
                   <IconRotateCcw className="w-4 h-4 shrink-0" />
-                  <span>Pengembalian & Denda</span>
+                  <span>Pengembalian &amp; Denda</span>
                 </div>
+                {inspectionVehiclesCount > 0 && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      isReturnsActive
+                        ? "bg-white text-blue-600"
+                        : "bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300"
+                    }`}
+                  >
+                    {inspectionVehiclesCount}
+                  </span>
+                )}
               </Link>
 
               {/* Pembatalan & Refund */}
@@ -286,7 +288,7 @@ export default function AdminSidebar({ isOpen, onClose }) {
               >
                 <div className="flex items-center gap-3">
                   <IconXCircle className="w-4 h-4 shrink-0" />
-                  <span>Pembatalan & Refund</span>
+                  <span>Pembatalan &amp; Refund</span>
                 </div>
                 {cancellationBadgeCount > 0 && (
                   <span

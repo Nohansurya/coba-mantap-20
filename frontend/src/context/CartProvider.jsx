@@ -33,9 +33,22 @@ export default function CartProvider({ children }) {
     )
   }, [])
 
+  const updateItemAddons = useCallback((keyOrIndex, nextAddons) => {
+    setItems((prev) =>
+      prev.map((item, idx) =>
+        item.key === keyOrIndex || idx === keyOrIndex
+          ? { ...item, addons: Array.isArray(nextAddons) ? nextAddons : [] }
+          : item
+      )
+    )
+  }, [])
+
   const clear = useCallback(() => setItems([]), [])
 
-  const value = useMemo(() => ({ items, addItem, removeItem, clear }), [items, addItem, removeItem, clear])
+  const value = useMemo(
+    () => ({ items, addItem, removeItem, updateItemAddons, clear }),
+    [items, addItem, removeItem, updateItemAddons, clear]
+  )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

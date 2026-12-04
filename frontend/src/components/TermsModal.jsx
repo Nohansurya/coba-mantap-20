@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { SITE_CONFIG } from "../config/siteConfig";
 import { IconFileText, IconX } from "./Icons";
 
 export default function TermsModal({ isOpen, onClose }) {
@@ -28,9 +29,9 @@ export default function TermsModal({ isOpen, onClose }) {
               <IconFileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base">Syarat & Ketentuan Sewa</h3>
+              <h3 className="font-bold text-base">Syarat &amp; Ketentuan Sewa</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Panduan & kebijakan rental armada RentalBali
+                Panduan &amp; kebijakan rental armada {SITE_CONFIG.brandName} ({SITE_CONFIG.locationFull})
               </p>
             </div>
           </div>
@@ -64,7 +65,8 @@ export default function TermsModal({ isOpen, onClose }) {
             </h4>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>DP minimal 30% wajib dibayarkan setelah checkout keranjang sewa.</li>
-              <li>Sisa pelunasan 70% dibayarkan sebelum atau saat serah terima unit di lokasi.</li>
+              <li>Sisa pelunasan 70% wajib dibayarkan di lokasi pada saat pengembalian armada bersama kalkulasi denda keterlambatan/kerusakan (jika ada).</li>
+              <li>Jam operasional pengambilan &amp; pengembalian online berlaku pukul {SITE_CONFIG.operatingHours}.</li>
               <li>Jika DP tidak dibayar dalam batas waktu, reservasi otomatis dibatalkan sistem.</li>
             </ul>
 

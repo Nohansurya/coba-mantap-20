@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\RentalController;
 use App\Http\Controllers\Api\ReturnController;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 Route::get('/addons', [RentalController::class, 'addons']);
+Route::get('/public/stats', [DashboardController::class, 'publicStats']);
 
 // [Anggota 1] Master data publik: categories, vehicles, booked-dates, reviews
 Route::get('/categories', [CategoryController::class, 'index']);
@@ -33,6 +35,9 @@ Route::get('/vehicles/{vehicle}/reviews', [ReviewController::class, 'index']);
 // ===== Harus login =====
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/me/profile', [AuthController::class, 'profile']);
+    Route::put('/me', [AuthController::class, 'updateProfile']);
+    Route::delete('/me', [AuthController::class, 'destroyAccount']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // [Anggota 2] Rentals
@@ -52,6 +57,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // ===== Khusus admin =====
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'adminDashboard']);
+
     // [Anggota 1] CRUD kendaraan
     Route::get('/vehicles/summary', [VehicleController::class, 'adminSummary']);
     Route::get('/vehicles', [VehicleController::class, 'adminIndex']);

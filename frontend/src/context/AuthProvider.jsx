@@ -69,20 +69,35 @@ export default function AuthProvider({ children }) {
     [saveSession],
   )
 
+  const updateUser = useCallback((nextUser) => {
+    setUser(nextUser)
+    try {
+      if (nextUser) {
+        localStorage.setItem('user', JSON.stringify(nextUser))
+      } else {
+        localStorage.removeItem('user')
+      }
+    } catch {}
+  }, [])
+
+  const clearSession = useCallback(() => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setUser(null)
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       await api.post('/logout')
     } catch {
       // Token mungkin sudah tidak valid; tetap bersihkan sesi lokal
     }
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    setUser(null)
-  }, [])
+    clearSession()
+  }, [clearSession])
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout }),
-    [user, loading, login, register, logout],
+    () => ({ user, loading, login, register, logout, updateUser, clearSession }),
+    [user, loading, login, register, logout, updateUser, clearSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

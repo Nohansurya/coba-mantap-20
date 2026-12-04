@@ -1,14 +1,45 @@
-import { useState } from "react";
-import { Outlet, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Outlet, Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { ThemeProvider } from "../context/ThemeContext";
+import { getAdminDashboard } from "../services/dashboardService";
 import AdminSidebar from "./AdminSidebar";
 import AdminNavbar from "./AdminNavbar";
 import { IconRefresh, IconShield } from "./AdminIcons";
 
+const EMPTY_QUEUES = {
+  pending_payments: 0,
+  ready_handover: 0,
+  cancellation_requested: 0,
+  pending_refunds: 0,
+  inspection_vehicles: 0,
+};
+
 function AdminLayoutInner() {
   const { user, loading } = useAuth();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [queues, setQueues] = useState(EMPTY_QUEUES);
+
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    let active = true;
+    getAdminDashboard()
+      .then((data) => {
+        if (!active || !data?.queues) return;
+        setQueues({
+          pending_payments: Number(data.queues.pending_payments ?? 0),
+          ready_handover: Number(data.queues.ready_handover ?? 0),
+          cancellation_requested: Number(data.queues.cancellation_requested ?? 0),
+          pending_refunds: Number(data.queues.pending_refunds ?? 0),
+          inspection_vehicles: Number(data.queues.inspection_vehicles ?? 0),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.role, location.pathname, location.search]);
 
   if (loading) {
     return (
@@ -54,12 +85,16 @@ function AdminLayoutInner() {
       <AdminSidebar
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        queues={queues}
       />
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         {/* Floating Top Navbar */}
-        <AdminNavbar onToggleSidebar={() => setSidebarOpen(true)} />
+        <AdminNavbar
+          onToggleSidebar={() => setSidebarOpen(true)}
+          queues={queues}
+        />
 
         {/* Dynamic Route Content */}
         <main className="flex-1 px-4 sm:px-6 py-4 max-w-[1600px] w-full mx-auto">

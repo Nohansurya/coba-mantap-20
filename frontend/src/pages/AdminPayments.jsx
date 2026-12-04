@@ -9,6 +9,7 @@ import {
   IconXCircle,
   IconCheck,
   IconX,
+  IconSearch,
   IconFileText,
   IconShield,
   IconExternalLink,
@@ -27,6 +28,8 @@ export default function AdminPayments() {
   const { user, loading: authLoading } = useAuth();
   const [payments, setPayments] = useState([]);
   const [statusTab, setStatusTab] = useState("pending"); // 'all' | 'pending' | 'verified' | 'rejected'
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -46,9 +49,17 @@ export default function AdminPayments() {
   // Action busy state
   const [verifyingId, setVerifyingId] = useState(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const fetchPayments = useCallback(
     async (isSilent = false) => {
-      const apiStatus = statusTab === "all" ? "" : statusTab;
+      const apiStatus = statusTab === "all" ? "all" : statusTab;
       if (!isSilent) {
         setLoading(true);
       } else {
@@ -57,7 +68,7 @@ export default function AdminPayments() {
 
       try {
         setError(null);
-        const data = await getAdminPayments(apiStatus, page);
+        const data = await getAdminPayments(apiStatus, page, debouncedSearch);
         setPayments(data.data ?? []);
         setMeta(data);
       } catch (err) {
@@ -67,7 +78,7 @@ export default function AdminPayments() {
         setIsSyncing(false);
       }
     },
-    [statusTab, page]
+    [statusTab, page, debouncedSearch]
   );
 
   useEffect(() => {
@@ -217,6 +228,44 @@ export default function AdminPayments() {
         </div>
       )}
 
+      {/* Toolbar Pencarian */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-[#1E293B] p-4 rounded-xl border border-[#E2E8F0] dark:border-white/10 shadow-[0_4px_20px_0_rgba(34,41,47,0.05)] dark:shadow-[0_4px_20px_0_rgba(0,0,0,0.35)]">
+        <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+          Status Pembayaran:{" "}
+          <span className="text-blue-600 dark:text-blue-400 font-extrabold uppercase">
+            {statusTab === "pending"
+              ? "Menunggu Verifikasi"
+              : statusTab === "verified"
+              ? "Disetujui"
+              : statusTab === "rejected"
+              ? "Ditolak"
+              : "Semua Status"}
+          </span>
+        </div>
+
+        <div className="relative w-full sm:w-80">
+          <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+            <IconSearch className="w-4 h-4" />
+          </span>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari kode booking, penyewa, unit, atau metode..."
+            className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg text-xs text-[#1E293B] dark:text-[#F1F5F9] focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-white"
+            >
+              <IconX className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
       {loading && (
         <div className="flex flex-col items-center justify-center py-20 text-slate-500 dark:text-slate-400">
           <div className="h-7 w-7 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
@@ -228,10 +277,12 @@ export default function AdminPayments() {
         <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/10 bg-white dark:bg-[#1E293B] p-12 text-center">
           <IconCreditCard className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-1" />
           <h3 className="mt-2 text-base font-bold text-slate-900 dark:text-slate-100">
-            Tidak ada pembayaran di tab ini
+            {search ? "Tidak ada pembayaran yang cocok" : "Tidak ada pembayaran di tab ini"}
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Semua pembayaran telah diproses atau antrean verifikasi sedang kosong.
+            {search
+              ? "Coba ubah kata kunci pencarian kode booking, nama penyewa, atau kendaraan."
+              : "Semua pembayaran telah diproses atau antrean verifikasi sedang kosong."}
           </p>
         </div>
       )}

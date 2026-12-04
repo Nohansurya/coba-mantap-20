@@ -7,6 +7,8 @@ use App\Models\RentalItem;
 use App\Models\User;
 use App\Models\Vehicle;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,16 +25,40 @@ class RentalService
      */
     public function checkout(User $user, array $data): Rental
     {
-        return DB::transaction(function () use ($user, $data) {
-            Vehicle::syncExpiredInspections();
+        $maxAttempts = 5;
+        $minNextNumber = 1;
 
-            $rental = Rental::create([
-                'booking_code' => $this->generateBookingCode(),
-                'user_id' => $user->id,
-                'grand_total' => 0,
-                'status' => 'pending',
-                'notes' => $data['notes'] ?? null,
-            ]);
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            $bookingCode = null;
+
+            try {
+                return DB::transaction(function () use ($user, $data, $minNextNumber, &$bookingCode) {
+                    Vehicle::syncExpiredInspections();
+
+                    // Batas pesanan pending per user (dari main)
+                    $maxPending = max(1, (int) config('rental.max_pending_per_user', 3));
+                    $pendingCount = Rental::query()
+                        ->where('user_id', $user->id)
+                        ->where('status', 'pending')
+                        ->lockForUpdate()
+                        ->count();
+
+                    if ($pendingCount >= $maxPending) {
+                        throw ValidationException::withMessages([
+                            'items' => "Anda memiliki maksimal {$maxPending} pesanan menunggu pembayaran DP. Selesaikan atau batalkan pesanan sebelumnya terlebih dahulu.",
+                        ]);
+                    }
+
+                    // Kode booking dengan retry bila bentrok (dari fix/booking-code)
+                    $bookingCode = $this->generateBookingCode($minNextNumber);
+
+                    $rental = Rental::create([
+                        'booking_code' => $bookingCode,
+                        'user_id' => $user->id,
+                        'grand_total' => 0,
+                        'status' => 'pending',
+                        'notes' => $data['notes'] ?? null,
+                    ]);
 
             $tz = config('app.timezone', 'Asia/Makassar');
             $grandTotal = 0.0;
@@ -99,10 +125,26 @@ class RentalService
                 $grandTotal += $subtotal;
             }
 
-            $rental->update(['grand_total' => $grandTotal]);
+                    $rental->update(['grand_total' => $grandTotal]);
 
-            return $rental->load('items.vehicle', 'items.addons');
-        });
+                    return $rental->load('items.vehicle', 'items.addons');
+                });
+            } catch (UniqueConstraintViolationException $e) {
+                if ($attempt >= $maxAttempts) {
+                    throw $e;
+                }
+
+                $minNextNumber = $this->extractBookingSequence($bookingCode) + 1;
+            } catch (QueryException $e) {
+                if (! $this->isDuplicateKeyException($e) || $attempt >= $maxAttempts) {
+                    throw $e;
+                }
+
+                $minNextNumber = $this->extractBookingSequence($bookingCode) + 1;
+            }
+        }
+
+        throw new \RuntimeException('Gagal membuat kode booking unik.');
     }
 
     /**
@@ -141,16 +183,36 @@ class RentalService
      * Format: INV-YYYYMM-NNN (nomor urut per bulan), mis. INV-202610-001.
      * Kolom booking_code bersifat unique sebagai pengaman terakhir.
      */
-    private function generateBookingCode(): string
+    private function generateBookingCode(int $minNextNumber = 1): string
     {
         $prefix = 'INV-'.now()->format('Ym').'-';
 
         $last = Rental::where('booking_code', 'like', $prefix.'%')
-            ->orderByDesc('booking_code')
+            ->orderByDesc('id')
             ->value('booking_code');
 
-        $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
+        $fromDb = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
+        $next = max($fromDb, $minNextNumber);
 
         return $prefix.str_pad((string) $next, 3, '0', STR_PAD_LEFT);
+    }
+
+    private function extractBookingSequence(?string $bookingCode): int
+    {
+        if (! $bookingCode) {
+            return 0;
+        }
+
+        $parts = explode('-', $bookingCode);
+
+        return (int) end($parts);
+    }
+
+    private function isDuplicateKeyException(QueryException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? null;
+        $driverCode = $e->errorInfo[1] ?? null;
+
+        return $sqlState === '23000' && in_array($driverCode, [1062, 19], true);
     }
 }
