@@ -4,3 +4,8 @@ storage/logs/*.log
 .git/
 .phpunit.result.cache
 database/database.sqlite
+public/storage
+.env
+.env.*
+!.env.example
+!.env.production.example

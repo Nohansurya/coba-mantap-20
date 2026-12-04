@@ -8,6 +8,7 @@ import {
   getVehicleBookedDates,
 } from "../services/vehicleService";
 import { reviewService } from "../services/reviewService";
+import { SITE_CONFIG } from "../config/siteConfig";
 import ReviewModal from "../components/ReviewModal";
 import {
   formatDateTime,
@@ -116,6 +117,18 @@ function VehicleDetailContent({ id }) {
       setIsDeletingReviewId(null);
     }
   };
+
+  useEffect(() => {
+    if (!vehicle?.id) return;
+    try {
+      sessionStorage.setItem(
+        "last_visited_vehicle",
+        JSON.stringify({ id: vehicle.id, name: vehicle.name || "Detail Armada" })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [vehicle?.id, vehicle?.name]);
 
   useEffect(() => {
     let active = true;
@@ -423,7 +436,7 @@ function VehicleDetailContent({ id }) {
                     <span>
                       {vehicle.average_rating != null
                         ? Number(vehicle.average_rating).toFixed(1)
-                        : "5.0"}
+                        : "Baru"}
                     </span>
                     <span className="text-slate-400 text-xs">
                       ({vehicle.reviews_count ?? 0})
@@ -431,9 +444,9 @@ function VehicleDetailContent({ id }) {
                   </span>
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 border border-slate-100 dark:border-white/10 col-span-2 sm:col-span-1">
-                  <span className="text-slate-400 dark:text-slate-500 block">Lokasi Unit</span>
+                  <span className="text-slate-400 dark:text-slate-500 block">Lokasi Pool</span>
                   <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-                    Denpasar / Sanur
+                    {SITE_CONFIG.location}
                   </span>
                 </div>
               </div>

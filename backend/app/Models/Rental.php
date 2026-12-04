@@ -72,17 +72,17 @@ class Rental extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function cancelledBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'cancelled_by');
+        return $this->belongsTo(User::class, 'cancelled_by')->withTrashed();
     }
 
     public function dpRefundedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'dp_refunded_by');
+        return $this->belongsTo(User::class, 'dp_refunded_by')->withTrashed();
     }
 
     public function items(): HasMany

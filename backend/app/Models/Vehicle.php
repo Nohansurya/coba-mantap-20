@@ -7,10 +7,13 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable(['category_id', 'name', 'license_plate', 'daily_rate', 'status', 'ready_at', 'image_url'])]
 class Vehicle extends Model
 {
+    use SoftDeletes;
+
     public const POST_RETURN_INSPECTION_HOURS = 24;
 
     protected function casts(): array

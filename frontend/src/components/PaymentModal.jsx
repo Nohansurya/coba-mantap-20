@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { submitPayment } from "../services/rentalService";
 import { extractErrors } from "../services/api";
+import { SITE_CONFIG } from "../config/siteConfig";
 import { rupiah } from "../utils/format";
 import TermsAndConditionsModal from "./TermsAndConditionsModal";
 import {
@@ -146,7 +147,7 @@ export default function PaymentModal({
               <p className="mt-1 text-xs text-blue-700 dark:text-blue-300">
                 {isDp
                   ? "DP 30% diperlukan agar pesanan disetujui & unit diamankan dari jadwal pemesan lain."
-                  : "Pelunasan dapat dibayarkan sebelum serah terima unit kendaraan."}
+                  : "Pelunasan dilakukan di lokasi saat pengembalian armada bersama kalkulasi denda (jika ada)."}
               </p>
             </div>
 
@@ -187,27 +188,23 @@ export default function PaymentModal({
               {paymentMethod === "transfer" && (
                 <div>
                   <p className="font-semibold text-slate-900 dark:text-white mb-1.5">
-                    Rekening Resmi Rental Bali:
+                    Rekening Resmi {SITE_CONFIG.brandName}:
                   </p>
                   <div className="space-y-1.5">
-                    <div className="flex justify-between items-center bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-white/10">
-                      <div>
-                        <p className="font-bold text-slate-800 dark:text-slate-100">Bank BCA</p>
-                        <p className="font-mono text-blue-600 dark:text-blue-400 font-semibold">
-                          7720-123-456
-                        </p>
+                    {SITE_CONFIG.payment.banks.map((acc) => (
+                      <div
+                        key={acc.bank}
+                        className="flex justify-between items-center bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-white/10"
+                      >
+                        <div>
+                          <p className="font-bold text-slate-800 dark:text-slate-100">{acc.bank}</p>
+                          <p className="font-mono text-blue-600 dark:text-blue-400 font-semibold">
+                            {acc.accountNumber}
+                          </p>
+                        </div>
+                        <span className="text-[11px] text-slate-400">a.n. {acc.accountHolder}</span>
                       </div>
-                      <span className="text-[11px] text-slate-400">a.n. PT Rental Bali Sukses</span>
-                    </div>
-                    <div className="flex justify-between items-center bg-white dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-white/10">
-                      <div>
-                        <p className="font-bold text-slate-800 dark:text-slate-100">Bank Mandiri</p>
-                        <p className="font-mono text-blue-600 dark:text-blue-400 font-semibold">
-                          145-00-9876543
-                        </p>
-                      </div>
-                      <span className="text-[11px] text-slate-400">a.n. PT Rental Bali Sukses</span>
-                    </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -221,9 +218,11 @@ export default function PaymentModal({
                     <div className="flex flex-col items-center">
                       <IconQrCode className="w-10 h-10 text-blue-600" />
                       <span className="mt-1 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                        QRIS RENTAL BALI
+                        {SITE_CONFIG.payment.qris.merchantName}
                       </span>
-                      <span className="text-[9px] text-slate-400">NMID: ID1020003456</span>
+                      <span className="text-[9px] text-slate-400">
+                        NMID: {SITE_CONFIG.payment.qris.nmid}
+                      </span>
                     </div>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">

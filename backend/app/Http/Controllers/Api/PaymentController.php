@@ -59,18 +59,47 @@ class PaymentController extends Controller
     }
 
     /**
-     * GET /api/admin/payments?status=pending  - antrean verifikasi (default: pending).
+     * GET /api/admin/payments?status=pending&q=...  - antrean verifikasi (default: pending).
      */
     public function index(Request $request): JsonResponse
     {
-        $request->validate(['status' => ['nullable', 'in:pending,verified,rejected']]);
+        $request->validate([
+            'status' => ['nullable', 'in:all,pending,verified,rejected'],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
 
-        $payments = Payment::with('rental.user')
-            ->where('status', $request->query('status', 'pending'))
-            ->oldest('id')
-            ->paginate(15);
+        $status = $request->has('status')
+            ? (string) $request->query('status')
+            : 'pending';
+        $search = trim((string) $request->query('q', ''));
 
-        return response()->json($payments);
+        $query = Payment::with(['rental.user', 'rental.items.vehicle'])
+            ->oldest('id');
+
+        if ($status !== '' && $status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        if ($search !== '') {
+            $query->where(function ($sub) use ($search) {
+                $sub->where('payment_method', 'like', "%{$search}%")
+                    ->orWhere('payment_type', 'like', "%{$search}%")
+                    ->orWhereHas('rental', function ($rq) use ($search) {
+                        $rq->where('booking_code', 'like', "%{$search}%")
+                            ->orWhereHas('user', function ($uq) use ($search) {
+                                $uq->where('name', 'like', "%{$search}%")
+                                    ->orWhere('email', 'like', "%{$search}%")
+                                    ->orWhere('phone', 'like', "%{$search}%");
+                            })
+                            ->orWhereHas('items.vehicle', function ($vq) use ($search) {
+                                $vq->where('name', 'like', "%{$search}%")
+                                    ->orWhere('license_plate', 'like', "%{$search}%");
+                            });
+                    });
+            });
+        }
+
+        return response()->json($query->paginate(15));
     }
 
     /**

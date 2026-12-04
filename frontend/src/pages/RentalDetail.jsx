@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
+import { SITE_CONFIG } from "../config/siteConfig";
 import HandoverModal from "../components/HandoverModal";
 import PaymentModal from "../components/PaymentModal";
 import ReturnModal from "../components/ReturnModal";
@@ -1065,7 +1066,14 @@ export default function RentalDetail() {
             <p className="leading-relaxed">
               Jika mengalami kendala saat konfirmasi pembayaran atau ingin mengganti jadwal serah terima, hubungi CS kami melalui WhatsApp:
             </p>
-            <p className="font-bold text-blue-600 dark:text-blue-400">+62 812-3456-7890 (24 Jam)</p>
+            <a
+              href={SITE_CONFIG.whatsapp.url(`Halo ${SITE_CONFIG.brandName}, saya butuh bantuan terkait invoice ${rental.booking_code}`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block font-bold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              {SITE_CONFIG.whatsapp.display} ({SITE_CONFIG.operatingHours})
+            </a>
           </div>
         </div>
       </div>

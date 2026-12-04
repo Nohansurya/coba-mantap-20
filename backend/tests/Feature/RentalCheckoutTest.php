@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Rental;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -310,5 +311,85 @@ class RentalCheckoutTest extends TestCase
             ->assertOk()
             ->assertJsonPath('dp_percent', 30)
             ->assertJsonFragment(['code' => 'driver', 'price_per_day' => 150000]);
+    }
+
+    public function test_dua_checkout_berurutan_menghasilkan_kode_booking_berurutan(): void
+    {
+        $v1 = $this->makeVehicle(350000, 'available', 'DK 5001 AA');
+        $v2 = $this->makeVehicle(350000, 'available', 'DK 5002 BB');
+        Sanctum::actingAs(User::factory()->create());
+
+        $prefix = 'INV-'.now()->format('Ym').'-';
+
+        $res1 = $this->postJson('/api/rentals', ['items' => [$this->item($v1, 2, 4)]])
+            ->assertCreated();
+        $res2 = $this->postJson('/api/rentals', ['items' => [$this->item($v2, 2, 4)]])
+            ->assertCreated();
+
+        $this->assertSame($prefix.'001', $res1->json('booking_code'));
+        $this->assertSame($prefix.'002', $res2->json('booking_code'));
+    }
+
+    public function test_kode_booking_melewati_999_berurutan_ke_1000_dan_1001(): void
+    {
+        $v1 = $this->makeVehicle(350000, 'available', 'DK 5003 CC');
+        $v2 = $this->makeVehicle(350000, 'available', 'DK 5004 DD');
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $prefix = 'INV-'.now()->format('Ym').'-';
+
+        DB::table('rentals')->insert([
+            'booking_code' => $prefix.'999',
+            'user_id' => $user->id,
+            'grand_total' => 350000,
+            'status' => 'completed',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $res1000 = $this->postJson('/api/rentals', ['items' => [$this->item($v1, 2, 4)]])
+            ->assertCreated();
+        $res1001 = $this->postJson('/api/rentals', ['items' => [$this->item($v2, 2, 4)]])
+            ->assertCreated();
+
+        $this->assertSame($prefix.'1000', $res1000->json('booking_code'));
+        $this->assertSame($prefix.'1001', $res1001->json('booking_code'));
+    }
+
+    public function test_retry_otomatis_saat_tabrakan_kode_booking_mengembalikan_201(): void
+    {
+        $v1 = $this->makeVehicle(350000, 'available', 'DK 5005 EE');
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $prefix = 'INV-'.now()->format('Ym').'-';
+        $simulatedCollision = false;
+
+        Rental::creating(function (Rental $rental) use (&$simulatedCollision, $user) {
+            if (! $simulatedCollision) {
+                $simulatedCollision = true;
+                // Sisipkan baris dengan kode yang sama sebelum INSERT utama sehingga terjadi UniqueConstraintViolationException
+                DB::table('rentals')->insert([
+                    'booking_code' => $rental->booking_code,
+                    'user_id' => $user->id,
+                    'grand_total' => 0,
+                    'status' => 'cancelled',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+
+        try {
+            $res = $this->postJson('/api/rentals', ['items' => [$this->item($v1, 2, 4)]])
+                ->assertCreated();
+
+            $this->assertTrue($simulatedCollision);
+            $this->assertSame($prefix.'002', $res->json('booking_code'));
+            $this->assertSame(1, Rental::count());
+        } finally {
+            Rental::flushEventListeners();
+        }
     }
 }

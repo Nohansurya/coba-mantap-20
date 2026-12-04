@@ -73,12 +73,12 @@ class RentalItem extends Model
 
     public function vehicle(): BelongsTo
     {
-        return $this->belongsTo(Vehicle::class);
+        return $this->belongsTo(Vehicle::class)->withTrashed();
     }
 
     public function handedOverBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'handed_over_by');
+        return $this->belongsTo(User::class, 'handed_over_by')->withTrashed();
     }
 
     public function addons(): HasMany

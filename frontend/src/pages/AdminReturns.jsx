@@ -528,19 +528,38 @@ export default function AdminReturns() {
             <div className="p-12 text-center bg-white dark:bg-[#1E293B] rounded-xl border border-slate-200 dark:border-white/10">
               <span className="text-sm text-slate-500">Memuat daftar konfirmasi unit...</span>
             </div>
-          ) : inspectionVehicles.length === 0 ? (
-            <div className="p-12 text-center bg-white dark:bg-[#1E293B] rounded-xl border border-dashed border-slate-300 dark:border-white/10">
-              <IconCheckCircle className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-              <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-                Semua unit pasca-pengembalian sudah dikonfirmasi
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Tidak ada unit yang menunggu konfirmasi siap disewa / perbaikan saat ini.
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {inspectionVehicles.map((v) => {
+          ) : (() => {
+            const q = search.trim().toLowerCase();
+            const filteredInspectionVehicles = q
+              ? inspectionVehicles.filter(
+                  (v) =>
+                    (v.name || "").toLowerCase().includes(q) ||
+                    (v.license_plate || "").toLowerCase().includes(q) ||
+                    (v.category?.name || "").toLowerCase().includes(q)
+                )
+              : inspectionVehicles;
+
+            if (filteredInspectionVehicles.length === 0) {
+              return (
+                <div className="p-12 text-center bg-white dark:bg-[#1E293B] rounded-xl border border-dashed border-slate-300 dark:border-white/10">
+                  <IconCheckCircle className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+                  <h4 className="font-bold text-slate-800 dark:text-slate-200 text-sm">
+                    {q
+                      ? "Tidak ada unit inspeksi yang cocok dengan pencarian"
+                      : "Semua unit pasca-pengembalian sudah dikonfirmasi"}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    {q
+                      ? "Coba sesuaikan kata kunci nama kendaraan atau plat nomor."
+                      : "Tidak ada unit yang menunggu konfirmasi siap disewa / perbaikan saat ini."}
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filteredInspectionVehicles.map((v) => {
                 const busy = confirmingVehicleId === v.id;
                 return (
                   <div
@@ -603,8 +622,9 @@ export default function AdminReturns() {
                   </div>
                 );
               })}
-            </div>
-          )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

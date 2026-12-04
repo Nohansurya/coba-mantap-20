@@ -2,20 +2,15 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 import { useTheme } from "../context/ThemeContext";
+import BrandLogo from "./BrandLogo";
 import {
-  IconCar,
   IconShoppingBag,
   IconSun,
   IconMoon,
   IconShield,
-  IconMenu,
 } from "./Icons";
 
-export default function Navbar({
-  onToggleSidebar,
-  isSidebarCollapsed = false,
-  isMobileSidebarOpen = false,
-}) {
+export default function Navbar() {
   const { user, logout } = useAuth();
   const { items } = useCart();
   const { isDark, toggleTheme } = useTheme();
@@ -29,35 +24,22 @@ export default function Navbar({
   const isAdmin = user?.role === "admin";
 
   const navTabClass = ({ isActive }) =>
-    `inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
+    `inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 whitespace-nowrap ${
       isActive
         ? "bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/40 shadow-2xs font-bold"
         : "text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800"
     }`;
 
   return (
-    <header className="sticky top-0 z-40 h-16 border-b border-[#E2E8F0] dark:border-white/10 bg-white/95 dark:bg-[#1E293B]/95 backdrop-blur-md transition-colors duration-200">
-      <div className="h-full w-full flex items-center justify-between px-4 sm:px-6 gap-4">
-        {/* Left: Unified Sidebar Toggle (3-bar) + Brand Logo */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            aria-label="Toggle Navigation Sidebar"
-            aria-expanded={isMobileSidebarOpen || !isSidebarCollapsed}
-            title={isSidebarCollapsed ? "Perluas Sidebar" : "Kecilkan Sidebar"}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-          >
-            <IconMenu className="w-5 h-5" />
-          </button>
-
+    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] dark:border-white/10 bg-white/95 dark:bg-[#1E293B]/95 backdrop-blur-md transition-colors duration-200">
+      <div className="mx-auto max-w-7xl h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 gap-4">
+        {/* Left: Brand Logo */}
+        <div className="flex items-center shrink-0">
           <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white shadow-md shadow-blue-500/25 transition-transform group-hover:scale-105">
-              <IconCar className="w-5 h-5" />
-            </div>
+            <BrandLogo className="h-10 w-10 transition-transform group-hover:scale-105" />
             <div>
               <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#1E293B] dark:text-[#F1F5F9] block leading-none">
-                Rental<span className="text-blue-600 dark:text-blue-400">Bali</span>
+                Jimbaran<span className="text-blue-600 dark:text-blue-400">Drive</span>
               </span>
               <span className="hidden text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 sm:block mt-0.5 font-semibold leading-none">
                 Premium Vehicle Rental
@@ -144,25 +126,31 @@ export default function Navbar({
             </Link>
           )}
 
-          {/* User Profile Chip */}
+          {/* User Profile Chip (klik untuk buka Info Akun /profile) */}
           {user ? (
-            <div className="flex items-center gap-2.5 sm:border-l border-slate-200 dark:border-white/10 sm:pl-3">
-              <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center border border-blue-200 dark:border-blue-800">
-                {user.name?.charAt(0).toUpperCase() || "U"}
-              </div>
-              <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-[#1E293B] dark:text-[#F1F5F9] leading-tight truncate max-w-[120px]">
-                  {user.name}
-                </p>
-                <span className="text-[10px] text-slate-400 capitalize">
-                  {isAdmin ? "Admin" : "Pelanggan"}
-                </span>
-              </div>
+            <div className="flex items-center gap-2 sm:border-l border-slate-200 dark:border-white/10 sm:pl-3">
+              <Link
+                to="/profile"
+                title="Lihat & Ubah Info Akun"
+                className="flex items-center gap-2.5 rounded-xl px-2 py-1 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              >
+                <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs flex items-center justify-center border border-blue-200 dark:border-blue-800">
+                  {user.name?.charAt(0).toUpperCase() || "U"}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <p className="text-xs font-bold text-[#1E293B] dark:text-[#F1F5F9] leading-tight truncate max-w-[120px]">
+                    {user.name}
+                  </p>
+                  <span className="text-[10px] text-slate-400 capitalize">
+                    {isAdmin ? "Admin" : "Info Akun"}
+                  </span>
+                </div>
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}
                 title="Keluar Sesi"
-                className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition cursor-pointer"
+                className="inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition cursor-pointer"
               >
                 Keluar
               </button>
@@ -185,6 +173,31 @@ export default function Navbar({
           )}
         </div>
       </div>
+
+      {/* Compact Mobile Navigation Strip (< md) */}
+      <nav className="md:hidden border-t border-slate-100 dark:border-white/10 px-4 py-2 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+        <NavLink to="/" end className={navTabClass}>
+          <span>Beranda</span>
+        </NavLink>
+        <NavLink to="/vehicles" className={navTabClass}>
+          <span>Katalog Armada</span>
+        </NavLink>
+        {user && (
+          <NavLink to="/rentals" className={navTabClass}>
+            <span>Pesanan Saya</span>
+          </NavLink>
+        )}
+        {user && (
+          <NavLink to="/profile" className={navTabClass}>
+            <span>Info Akun</span>
+          </NavLink>
+        )}
+        {isAdmin && (
+          <NavLink to="/admin/vehicles" className={navTabClass}>
+            <span>Panel Admin</span>
+          </NavLink>
+        )}
+      </nav>
     </header>
   );
 }

@@ -48,7 +48,7 @@ export default function TermsAndConditionsModal({
                 Syarat & Ketentuan Sewa Kendaraan
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Perjanjian resmi & aturan pemakaian armada RentalBali
+                Perjanjian resmi &amp; aturan pemakaian armada JimbaranDrive (Jimbaran, Bali)
               </p>
             </div>
           </div>

@@ -117,7 +117,7 @@ export default function ReviewModal({
                 {existingReview ? "Ubah Ulasan & Rating" : "Tulis Ulasan & Rating"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Bagikan pengalaman berkendara Anda bersama RentalBali
+                Bagikan pengalaman berkendara Anda bersama JimbaranDrive
               </p>
             </div>
           </div>
@@ -141,7 +141,7 @@ export default function ReviewModal({
                 Wajib Memiliki Akun
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
-                Untuk menjaga kualitas ulasan yang terpercaya, fitur ulasan hanya dapat digunakan oleh pengguna yang telah memiliki akun terdaftar di RentalBali.
+                Untuk menjaga kualitas ulasan yang terpercaya, fitur ulasan hanya dapat digunakan oleh pengguna yang telah memiliki akun terdaftar di JimbaranDrive.
               </p>
             </div>
             <div className="pt-2 flex items-center justify-center gap-3">

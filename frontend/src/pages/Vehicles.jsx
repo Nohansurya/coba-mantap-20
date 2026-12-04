@@ -128,10 +128,10 @@ export default function Vehicles() {
       {/* Page Header */}
       <div className="border-b border-[#E2E8F0] dark:border-white/10 pb-5">
         <h1 className="text-2xl font-black tracking-tight text-[#1E293B] dark:text-[#F1F5F9] sm:text-3xl">
-          Katalog Armada Rental Bali
+          Katalog Armada JimbaranDrive
         </h1>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-          Pilih dari berbagai pilihan mobil keluarga, MPV, SUV, city car, hingga motor untuk mobilitas nyaman Anda di Pulau Dewata.
+          Pilih dari berbagai pilihan mobil keluarga, MPV, SUV, city car, hingga motor dari pool Jimbaran untuk mobilitas nyaman Anda di Bali.
         </p>
       </div>
 

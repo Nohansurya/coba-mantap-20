@@ -9,6 +9,7 @@ import VehicleDetail from "./pages/VehicleDetail";
 import Vehicles from "./pages/Vehicles";
 import Rentals from "./pages/Rentals";
 import RentalDetail from "./pages/RentalDetail";
+import Profile from "./pages/Profile";
 import AdminPayments from "./pages/AdminPayments";
 import AdminVehicles from "./pages/AdminVehicles";
 import AdminCategories from "./pages/AdminCategories";
@@ -31,6 +32,7 @@ export default function App() {
         {/* Riwayat & Detail Invoice Sewa (Customer) */}
         <Route path="/rentals" element={<Rentals />} />
         <Route path="/rentals/:id" element={<RentalDetail />} />
+        <Route path="/profile" element={<Profile />} />
 
         {/* Autentikasi Pengguna */}
         <Route path="/login" element={<Login />} />

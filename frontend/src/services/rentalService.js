@@ -39,8 +39,12 @@ export async function submitPayment(formData) {
 // =============================================================================
 
 // Admin: Ambil daftar antrean pembayaran untuk diverifikasi
-export async function getAdminPayments(status = "pending", page = 1) {
-  const res = await api.get(`/admin/payments?status=${status}&page=${page}`);
+export async function getAdminPayments(status = "pending", page = 1, search = "") {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (page) params.set("page", String(page));
+  if (search && search.trim()) params.set("q", search.trim());
+  const res = await api.get(`/admin/payments?${params.toString()}`);
   return res.data;
 }
 

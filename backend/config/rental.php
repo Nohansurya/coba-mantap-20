@@ -23,6 +23,14 @@ return [
     'cancellation_refund_min_hours' => 24,
 
     /*
+    | Batas waktu pembayaran DP (menit) & pembatasan booking anti-monopoli jadwal.
+    */
+    'dp_expiry_minutes' => (int) env('RENTAL_DP_EXPIRY_MINUTES', 120),
+    'max_days' => (int) env('RENTAL_MAX_DAYS', 30),
+    'max_advance_days' => (int) env('RENTAL_MAX_ADVANCE_DAYS', 365),
+    'max_pending_per_user' => (int) env('RENTAL_MAX_PENDING_PER_USER', 3),
+
+    /*
     | Daftar add-on. Client hanya mengirim KODE-nya (mis. "driver"),
     | harga selalu dihitung server supaya tidak bisa dimanipulasi dari frontend.
     | Biaya add-on = price_per_day x jumlah hari sewa.
